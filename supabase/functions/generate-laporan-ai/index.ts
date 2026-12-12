@@ -7,6 +7,10 @@
 //   integrasi                              -> keterkaitan antar komponen
 //   eksekutif                              -> ringkasan eksekutif
 //   unit                                   -> umpan balik & saran untuk satu unit
+// Laporan Hasil Survei Budaya Keselamatan Pasien (dasbor_budaya.html):
+//   budaya_dimensi   -> pembahasan per dimensi (dipanggil per kelompok dimensi)
+//   budaya_komentar  -> tema & saran dari komentar terbuka responden (opsional)
+//   budaya_simpulan  -> ringkasan eksekutif, pengantar pembahasan, kesimpulan, saran
 // Halaman lalu memeriksa angka di narasi terhadap data (grounding) dan
 // Komite menyunting hasilnya sebelum laporan difinalkan.
 //
@@ -28,12 +32,15 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const TUGAS = ["mutu", "keselamatan", "budaya", "risiko", "integrasi", "eksekutif", "unit"] as const;
+const TUGAS = ["mutu", "keselamatan", "budaya", "risiko", "integrasi", "eksekutif", "unit",
+  "budaya_dimensi", "budaya_komentar", "budaya_simpulan"] as const;
 type Tugas = typeof TUGAS[number];
 
 // Kunci yang tidak boleh ikut ke AI walau terkirim dari browser
 const KUNCI_TERLARANG = new Set(["kronologi", "nama_pasien", "no_rm", "nama_pelapor", "detail_spesifik", "tindakan_segera", "pelaksana_tindakan", "email"]);
 const BATAS_KONTEKS = 22000; // karakter JSON (batas token/menit penyedia gratis)
+// Tugas yang jawabannya panjang (laporan survei) mendapat jatah token keluaran lebih besar
+const TOKEN_PANJANG = new Set<string>(["budaya_dimensi", "budaya_simpulan"]);
 
 const ATURAN_UMUM = `Anda adalah analis Komite Mutu dan Keselamatan Pasien sebuah rumah sakit di Indonesia.
 Tulis dalam bahasa Indonesia baku yang lugas untuk laporan resmi kepada Direktur (standar akreditasi KARS / STARKES).
@@ -54,6 +61,9 @@ const INSTRUKSI: Record<Tugas, string> = {
   risiko: `Buat pembahasan MANAJEMEN RISIKO dan FMEA. Bahas: (a) register risiko: jumlah per tingkat, per kategori, status verifikasi; (b) profil risiko RS (Tinggi/Ekstrem) dan penetapannya; (c) efektivitas penanganan: tindakan selesai vs terlambat, review berkala yang jatuh tempo; (d) FMEA: proses yang dianalisis, titik kritis RPN >= 80, dan penurunan RPN setelah tindakan. Rekomendasi 3-5 butir. SKEMA: ${SKEMA_KOMPONEN}`,
   integrasi: `Buat PEMBAHASAN TERINTEGRASI yang menghubungkan mutu, keselamatan pasien, budaya keselamatan, dan manajemen risiko. Gunakan tabel "tema" (keterkaitan per topik, misalnya pasien jatuh, obat, identifikasi, infeksi) dan "unit_prioritas" (unit dengan sinyal dari beberapa komponen) di DATA, serta ringkasan tiap komponen. Bahas: (a) tema yang muncul di lebih dari satu komponen dan apa artinya; (b) apakah profil risiko RS sudah mencerminkan insiden dan indikator yang bermasalah (celah atau keselarasan); (c) keselarasan budaya melapor dengan pola laporan insiden; (d) unit yang perlu pendampingan terpadu; (e) status tindak lanjut laporan sebelumnya. SKEMA: {"pembahasan": ["4-6 paragraf"], "keterkaitan": [{"tema": "nama tema", "uraian": "hubungan antarkomponen"}], "rekomendasi_strategis": [{"uraian": "arah kebijakan konkret untuk Direktur", "penanggung_jawab": "unit/jabatan", "tenggat_saran": "misal: triwulan berikutnya", "prioritas": "tinggi|sedang|rendah"}]}`,
   eksekutif: `Buat RINGKASAN EKSEKUTIF satu halaman untuk Direktur dari seluruh DATA dan ringkasan komponen. SKEMA: {"ringkasan_eksekutif": ["2-3 paragraf padat"], "sorotan": ["4-6 poin terpenting, masing-masing satu kalimat berisi angka dari DATA"]}`,
+  budaya_dimensi: `Buat PEMBAHASAN PER DIMENSI untuk Bab Pembahasan laporan hasil survei budaya keselamatan pasien (kuesioner AHRQ Hospital Survey on Patient Safety Culture). DATA.dimensi berisi beberapa dimensi; tiap dimensi memuat skor % respons positif, jumlah respons positif/netral/negatif, kategori, perubahan dari survei sebelumnya (bila ada), dan item pertanyaan (kode, teks, rw = pernyataan negatif yang skornya dibalik, persen_positif). Untuk TIAP dimensi tulis satu paragraf pembahasan 4-7 kalimat yang memuat: (a) arti skor terhadap ambang (>= 75% area kekuatan, 50-74,9% perlu ditingkatkan, < 50% prioritas perbaikan); (b) item dengan persen positif terendah dan apa yang dicerminkannya — untuk item rw jelaskan bahwa respons positif berarti staf TIDAK setuju dengan pernyataan negatif tersebut; (c) kemungkinan penyebab dengan bahasa hati-hati ("kemungkinan", "dapat mengindikasikan"); (d) perubahan dari survei sebelumnya bila ada di DATA. Lalu satu usulan tindak lanjut konkret yang dapat dikerjakan rumah sakit. Nama dan urutan dimensi harus sama persis dengan DATA. SKEMA: {"dimensi": [{"nama": "sama persis dengan DATA", "pembahasan": "satu paragraf", "tindak_lanjut": "satu kalimat usulan konkret"}]}`,
+  budaya_komentar: `Kelompokkan KOMENTAR TERBUKA responden survei budaya keselamatan pasien (DATA.komentar) menjadi tema. Jangan mengutip kalimat utuh, jangan menyebut nama orang, dan jangan menyebut unit kecuali tertulis di lebih dari satu komentar. Abaikan komentar kosong atau tidak bermakna (misal "-", "tidak ada"). SKEMA: {"tema": [{"tema": "nama tema singkat", "uraian": "1-2 kalimat", "frekuensi": "sering|beberapa|sedikit"}], "saran_responden": ["saran responden yang dirumuskan ulang secara ringkas, 3-8 butir"]}`,
+  budaya_simpulan: `Susun bagian penutup LAPORAN HASIL SURVEI BUDAYA KESELAMATAN PASIEN untuk Direktur. Gunakan skor keseluruhan, empat budaya (lapor, adil, fleksibel, belajar), 12 dimensi, tingkat respons, penilaian keseluruhan keselamatan (E1), jumlah laporan insiden yang diisi responden (G1), perbandingan dengan survei sebelumnya (bila ada), dan DATA.ringkasan_dimensi (hasil pembahasan per dimensi) bila tersedia. SKEMA: {"ringkasan_eksekutif": ["2 paragraf padat berisi angka kunci dari DATA"], "pengantar_pembahasan": ["2-3 paragraf pembuka Bab Pembahasan: gambaran umum budaya keselamatan, pola dimensi kuat dan lemah, keterkaitan antar-dimensi (misalnya respons tidak menghukum dengan frekuensi pelaporan)"], "kesimpulan": ["2-3 paragraf kesimpulan"], "saran": [{"uraian": "rekomendasi tindak lanjut konkret, 4-7 butir, utamakan dimensi < 50%", "penanggung_jawab": "unit/jabatan", "prioritas": "tinggi|sedang|rendah", "tenggat_saran": "misal: 3 bulan"}]}`,
   unit: `Buat UMPAN BALIK untuk kepala satu unit kerja berdasarkan DATA unit tersebut pada periode ini (indikator mutu unit, kepatuhan pelaporan, insiden, risiko, PDSA, validasi). Nada konstruktif dan menghargai; saran harus konkret dan dapat dikerjakan unit dalam periode berikutnya. SKEMA: {"ringkasan": "2-3 kalimat", "apresiasi": ["hal yang sudah baik"], "perhatian": ["hal yang perlu diperhatikan, dengan angka"], "saran": ["saran tindakan konkret untuk unit"]}`,
 };
 
@@ -92,7 +102,8 @@ Deno.serve(async (req) => {
     let tunggu = 0;
     for (const p of urutan) {
       try {
-        const r = p === "groq" ? await panggilGroq(sistem, pengguna) : p === "gemini" ? await panggilGemini(sistem, pengguna) : null;
+        const panjang = TOKEN_PANJANG.has(tugas);
+        const r = p === "groq" ? await panggilGroq(sistem, pengguna, panjang) : p === "gemini" ? await panggilGemini(sistem, pengguna, panjang) : null;
         if (!r) continue;
         if (r.batas) { tunggu = Math.max(tunggu, r.batas); galat.push(`${p}: batas pemakaian`); continue; }
         const hasil = uraiJson(r.teks);
@@ -112,7 +123,7 @@ Deno.serve(async (req) => {
 
 type Jawaban = { teks: string; model: string; pemakaian?: unknown; batas?: number };
 
-async function panggilGroq(sistem: string, pengguna: string): Promise<Jawaban | null> {
+async function panggilGroq(sistem: string, pengguna: string, panjang = false): Promise<Jawaban | null> {
   const key = Deno.env.get("GROQ_API_KEY");
   if (!key) return null;
   const model = Deno.env.get("GROQ_MODEL") || "openai/gpt-oss-120b";
@@ -121,7 +132,7 @@ async function panggilGroq(sistem: string, pengguna: string): Promise<Jawaban | 
       model,
       messages: [{ role: "system", content: sistem }, { role: "user", content: pengguna }],
       temperature: 0.2,
-      max_completion_tokens: 2500,
+      max_completion_tokens: panjang ? 4000 : 2500,
     };
     if (modeJson) isi.response_format = { type: "json_object" };
     if (model.startsWith("openai/gpt-oss")) isi.reasoning_effort = "low";
@@ -139,7 +150,7 @@ async function panggilGroq(sistem: string, pengguna: string): Promise<Jawaban | 
   return { teks: d?.choices?.[0]?.message?.content || "", model: "groq:" + model, pemakaian: d?.usage };
 }
 
-async function panggilGemini(sistem: string, pengguna: string): Promise<Jawaban | null> {
+async function panggilGemini(sistem: string, pengguna: string, panjang = false): Promise<Jawaban | null> {
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) return null;
   const model = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
@@ -149,7 +160,7 @@ async function panggilGemini(sistem: string, pengguna: string): Promise<Jawaban 
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: sistem }] },
       contents: [{ role: "user", parts: [{ text: pengguna }] }],
-      generationConfig: { temperature: 0.2, responseMimeType: "application/json", maxOutputTokens: 4096 },
+      generationConfig: { temperature: 0.2, responseMimeType: "application/json", maxOutputTokens: panjang ? 8192 : 4096 },
     }),
   });
   if (res.status === 429) return { teks: "", model, batas: detikTunggu(res) };

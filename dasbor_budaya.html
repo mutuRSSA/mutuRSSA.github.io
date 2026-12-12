@@ -58,8 +58,11 @@
                     <button class="btn btn-danger fw-bold shadow-sm" onclick="window.print()">
                         <i class="fas fa-file-pdf me-1"></i> PDF
                     </button>
-                    <button class="btn btn-primary fw-bold shadow-sm" onclick="exportKeWord()">
-                        <i class="fas fa-file-word me-1"></i> Word
+                    <button class="btn btn-outline-primary fw-bold shadow-sm" onclick="exportKeWord()" title="Ekspor isi dasbor apa adanya">
+                        <i class="fas fa-file-word me-1"></i> Word Ringkas
+                    </button>
+                    <button class="btn fw-bold shadow-sm text-white d-none" id="btnLaporanLengkap" style="background:#6f42c1" onclick="bukaPenyusunLaporan()" title="Laporan Hasil Survei utuh (Bab I–VI + lampiran) dengan analisis agen AI">
+                        <i class="fas fa-robot me-1"></i> Susun Laporan Lengkap
                     </button>
                 </div>
             </div>
@@ -222,6 +225,45 @@
         </div>
     </div>
 
+    <!-- MODAL PENYUSUN LAPORAN LENGKAP -->
+    <div class="modal fade" id="modalLaporan" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-file-signature me-2"></i> Laporan Hasil Survei Budaya Keselamatan Pasien</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body bg-light">
+                    <div class="card border-0 shadow-sm p-3 mb-3">
+                        <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
+                            <div>
+                                <div class="fw-bold fs-6" id="lapJudul">-</div>
+                                <div class="small text-muted" id="lapInfo">-</div>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button class="btn btn-sm fw-bold text-white" style="background:#6f42c1" id="btnSusunAI" onclick="susunLaporanAI()"><i class="fas fa-robot me-1"></i> Analisis dengan Agen AI</button>
+                                <button class="btn btn-sm btn-outline-secondary fw-bold" onclick="isiLaporanAturan()"><i class="fas fa-magic me-1"></i> Isi Otomatis tanpa AI</button>
+                                <button class="btn btn-sm btn-success fw-bold" onclick="simpanNarasiLaporan()"><i class="fas fa-save me-1"></i> Simpan Draf</button>
+                                <button class="btn btn-sm btn-primary fw-bold" onclick="unduhLaporanLengkap()"><i class="fas fa-file-word me-1"></i> Unduh Laporan (.docx)</button>
+                            </div>
+                        </div>
+                        <div class="row g-2 mt-2 small align-items-end">
+                            <div class="col-md-3"><label class="fw-bold">Tanggal laporan</label><input type="date" id="lapTanggal" class="form-control form-control-sm"></div>
+                            <div class="col-md-3"><div class="form-check mt-3"><input class="form-check-input" type="checkbox" id="lapDraf" checked><label class="form-check-label" for="lapDraf">Tandai sebagai DRAF di sampul</label></div></div>
+                            <div class="col-md-6"><div class="form-check mt-3"><input class="form-check-input" type="checkbox" id="lapKomentarAI"><label class="form-check-label" for="lapKomentarAI">Kirim komentar terbuka responden (Bagian I) ke agen AI untuk dirangkum</label></div>
+                                <div class="text-muted" style="font-size:.75rem">Komentar dapat memuat nama atau detail kejadian. Tanpa centang, hanya angka agregat yang dikirim ke AI.</div></div>
+                        </div>
+                        <div id="lapProgres" class="small mt-2"></div>
+                    </div>
+                    <div class="alert alert-light border small py-2">
+                        <i class="fas fa-info-circle text-primary me-1"></i> Angka, tabel, dan grafik laporan dihitung ulang dari data survei saat dokumen diunduh. Yang disunting di sini hanya narasi. Agen AI hanya menerima data agregat; angka di narasi yang tidak ditemukan di data diberi tanda <span class="badge bg-warning text-dark">periksa angka</span> dan wajib dicek sebelum laporan disahkan.
+                    </div>
+                    <div id="lapForm"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- LIBRARY -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js?v=20261007"></script>
@@ -229,6 +271,10 @@
     <script src="components.js?v=20261007"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docx@9.6.1/dist/index.iife.js"></script>
+    <script src="laporan_grafik.js?v=20261001"></script>
+    <script src="laporan_docx.js?v=20261001"></script>
+    <script src="laporan_budaya.js?v=20261212"></script>
 
     <script>
         const pertanyaanPositif = ["A1", "A2", "A3", "A4", "A6", "A9", "A11", "A13", "A15", "A18", "B1", "B2", "C1", "C2", "C3", "C4", "C5", "D1", "D2", "D3", "F1", "F4", "F8", "F10"];
@@ -276,7 +322,7 @@
 
         document.addEventListener("DOMContentLoaded", async function () {
             if (!supabaseClient) return;
-            if (isAdminMutu()) document.getElementById('btnKelolaPeriode').classList.remove('d-none');
+            if (isAdminMutu()) { document.getElementById('btnKelolaPeriode').classList.remove('d-none'); document.getElementById('btnLaporanLengkap').classList.remove('d-none'); }
             await muatPeriode();
             try {
                 // Tarik Semua Data Survey (Dibatasi 2000 row terakhir agar ringan)
@@ -764,6 +810,197 @@
                 `;
             });
         }
+
+        // ==========================================================
+        // PENYUSUN LAPORAN LENGKAP (Bab I–VI + lampiran) + AGEN AI
+        // Alur agentik: pembahasan dimensi 1–6 → dimensi 7–12 → (komentar) → simpulan & saran.
+        // Narasi disimpan di survei_budaya_laporan (per periode × cakupan).
+        // ==========================================================
+        let lapD = null, lapNarasi = null, lapSah = null, lapInst = null, lapKunci = null, lapModel = null, lapSibuk = false;
+        const tundaLap = ms => new Promise(r => setTimeout(r, ms));
+        const kunciLokal = () => `narasiLaporanBudaya:${lapKunci.id_periode}:${lapKunci.cakupan}`;
+
+        window.bukaPenyusunLaporan = async function() {
+            const pid = document.getElementById('filterPeriode').value;
+            const periode = daftarPeriode.find(p => p.id === pid);
+            if (!periode) { Swal.fire('Pilih periode', 'Laporan lengkap disusun per satu periode survei. Pilih periode pada filter, lalu klik Terapkan Filter.', 'info'); return; }
+            const cakupan = document.getElementById('filterUnit').value || 'SEMUA';
+            if (!rawData.some(r => r.id_periode === pid && (cakupan === 'SEMUA' || r.unit_kerja === cakupan))) { Swal.fire('Belum ada data', 'Tidak ada responden untuk periode dan unit yang dipilih.', 'info'); return; }
+            if (!window.docx || typeof lbSusunData !== 'function') { Swal.fire('Gagal memuat', 'Pustaka laporan belum termuat. Muat ulang halaman.', 'error'); return; }
+            try { lapInst = await ambilInstitusi(); } catch (e) { lapInst = { ...INSTITUSI_BAWAAN }; }
+            lapD = lbSusunData({ semua: rawData, periode, daftarPeriode, staf: dataStaf, cakupan });
+            lapSah = lbHimpunanSah(lapD);
+            lapKunci = { id_periode: pid, cakupan };
+            lapNarasi = null; lapModel = null;
+            const { data, error } = await supabaseClient.from('survei_budaya_laporan').select('*').eq('id_periode', pid).eq('cakupan', cakupan).maybeSingle();
+            if (!error && data && data.narasi && Object.keys(data.narasi).length) { lapNarasi = data.narasi; lapModel = data.ai_model; }
+            if (!lapNarasi) { try { lapNarasi = JSON.parse(localStorage.getItem(kunciLokal()) || 'null'); } catch (e) { lapNarasi = null; } }
+            const baru = !lapNarasi;
+            if (baru) lapNarasi = lbNarasiAturan(lapD, lapInst);
+            lapNarasi.dimensi = lapNarasi.dimensi || {};
+            document.getElementById('lapJudul').textContent = `${periode.nama} — ${cakupan === 'SEMUA' ? 'Seluruh rumah sakit' : 'Unit ' + cakupan}`;
+            document.getElementById('lapInfo').innerHTML = `${lapD.responden} responden · skor keseluruhan <b>${lbFmt(lapD.skor.keseluruhan, '%')}</b> · ${lapD.komentar.length} komentar terbuka` +
+                (data && data.diperbarui_pada ? ` · tersimpan ${new Date(data.diperbarui_pada).toLocaleString('id-ID')} oleh ${esc(data.diperbarui_oleh || '-')}` : (baru ? ' · narasi awal diisi otomatis (belum dianalisis AI)' : ' · draf dari peramban ini')) +
+                (lapModel ? ` · model: ${esc(lapModel)}` : '') + (error && !/does not exist|schema cache/i.test(error.message) ? '' : (error ? ' · <span class="text-danger">tabel survei_budaya_laporan belum ada (jalankan migrasi); draf disimpan di peramban</span>' : ''));
+            document.getElementById('lapTanggal').value = lapNarasi.tanggal || new Date().toISOString().slice(0, 10);
+            document.getElementById('lapProgres').innerHTML = '';
+            gambarFormLaporan();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalLaporan')).show();
+        };
+
+        const tandaSumber = k => { const s = (lapNarasi.sumber || {})[k] || (lapNarasi.sumber || {}).semua || 'aturan';
+            return /^ai:/.test(s) ? '<span class="badge bg-primary ms-1">AI</span>' : s === 'disunting' ? '<span class="badge bg-success ms-1">disunting</span>' : '<span class="badge bg-secondary ms-1">otomatis</span>'; };
+        function bidangTeks(id, judul, nilai, baris, kSumber, catatan) {
+            return `<div class="mb-3"><label class="fw-bold small">${judul}${kSumber ? tandaSumber(kSumber) : ''}</label>
+                <textarea class="form-control form-control-sm nr-input" id="${id}" rows="${baris}" data-sumber="${kSumber || ''}">${esc(nilai || '')}</textarea>
+                ${catatan ? `<div class="text-muted" style="font-size:.75rem">${catatan}</div>` : ''}<div class="nr-periksa" data-untuk="${kSumber || id}"></div></div>`;
+        }
+        function gambarFormLaporan() {
+            const N = lapNarasi, D = lapD;
+            const kartu = (id, judul, isi, buka) => `<div class="accordion-item"><h2 class="accordion-header"><button class="accordion-button ${buka ? '' : 'collapsed'} py-2 fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#${id}">${judul}</button></h2>
+                <div id="${id}" class="accordion-collapse collapse ${buka ? 'show' : ''}"><div class="accordion-body">${isi}</div></div></div>`;
+            const dim = D.skor.dimensi.map((d, i) => { const n = N.dimensi[d.kode] || {};
+                return `<div class="border rounded bg-white p-2 mb-2"><div class="d-flex justify-content-between"><b class="small">${i + 1}. ${esc(d.nama)}</b><span class="badge ${warnaSkor(d.skor)}">${lbFmt(d.skor, '%')}</span></div>
+                    ${bidangTeks('nr_dim_' + d.kode, 'Pembahasan', n.teks, 4, 'dim_' + d.kode)}
+                    <label class="small fw-bold">Usulan tindak lanjut</label><input class="form-control form-control-sm nr-input" id="nr_tl_${d.kode}" data-sumber="dim_${d.kode}" value="${esc(n.tindak_lanjut || '')}"></div>`; }).join('');
+            const tema = (N.tema_komentar || []).map(t => `${t.tema} — ${t.uraian}${t.frekuensi ? ' (' + t.frekuensi + ')' : ''}`).join('\n');
+            const saran = (N.saran || []).map((s, i) => barisSaran(s, i)).join('');
+            document.getElementById('lapForm').innerHTML = `<div class="accordion" id="accLap">
+                ${kartu('accPengantar', 'Kata Pengantar & Ringkasan Eksekutif', bidangTeks('nr_kata_pengantar', 'Kata pengantar', N.kata_pengantar, 6, '') + bidangTeks('nr_ringkasan_eksekutif', 'Ringkasan eksekutif', N.ringkasan_eksekutif, 6, 'ringkasan_eksekutif', 'Pisahkan paragraf dengan baris kosong.'), true)}
+                ${kartu('accBab5', 'Bab V — Pembahasan (pengantar & 12 dimensi)', bidangTeks('nr_pengantar_pembahasan', 'Pengantar pembahasan', N.pengantar_pembahasan, 5, 'pengantar_pembahasan') + dim)}
+                ${kartu('accKomentar', `Bab V.B — Komentar & Saran Responden (${D.komentar.length} komentar)`, bidangTeks('nr_tema', 'Tema komentar (satu per baris: tema — uraian (frekuensi))', tema, 4, 'komentar') + bidangTeks('nr_saran_responden', 'Saran responden (satu per baris)', N.saran_responden, 4, 'komentar'))}
+                ${kartu('accBab6', 'Bab VI — Kesimpulan & Saran', bidangTeks('nr_kesimpulan', 'Kesimpulan', N.kesimpulan, 5, 'kesimpulan') +
+                    `<label class="fw-bold small">Rencana tindak lanjut / saran</label><div class="nr-periksa" data-untuk="saran"></div>
+                     <div class="table-responsive"><table class="table table-sm table-bordered bg-white small mb-1"><thead class="table-light"><tr><th>Rekomendasi</th><th width="22%">Penanggung jawab</th><th width="11%">Tenggat</th><th width="11%">Prioritas</th><th width="4%"></th></tr></thead><tbody id="tabelSaran">${saran}</tbody></table></div>
+                     <button class="btn btn-sm btn-outline-primary" onclick="tambahSaran()"><i class="fas fa-plus me-1"></i> Tambah saran</button>`)}
+            </div>`;
+            document.querySelectorAll('#lapForm .nr-input').forEach(el => el.addEventListener('input', () => { if (el.dataset.sumber) { lapNarasi.sumber = lapNarasi.sumber || {}; lapNarasi.sumber[el.dataset.sumber] = 'disunting'; } }));
+            tampilkanPeriksa();
+        }
+        function barisSaran(s, i) {
+            const p = String(s.prioritas || '').toLowerCase();
+            return `<tr class="baris-saran"><td><textarea class="form-control form-control-sm s-uraian" rows="2">${esc(s.uraian || '')}</textarea></td>
+                <td><input class="form-control form-control-sm s-pj" value="${esc(s.penanggung_jawab || '')}"></td>
+                <td><input class="form-control form-control-sm s-tenggat" value="${esc(s.tenggat || '')}"></td>
+                <td><select class="form-select form-select-sm s-prioritas">${['tinggi', 'sedang', 'rendah'].map(x => `<option ${p === x ? 'selected' : ''}>${x}</option>`).join('')}</select></td>
+                <td><button class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()"><i class="fas fa-times"></i></button></td></tr>`;
+        }
+        window.tambahSaran = function() { document.getElementById('tabelSaran').insertAdjacentHTML('beforeend', barisSaran({ prioritas: 'sedang' })); };
+
+        function ambilFormLaporan() {
+            if (!document.getElementById('nr_kata_pengantar')) return;
+            const N = lapNarasi, v = id => (document.getElementById(id) || {}).value || '';
+            N.kata_pengantar = v('nr_kata_pengantar'); N.ringkasan_eksekutif = v('nr_ringkasan_eksekutif');
+            N.pengantar_pembahasan = v('nr_pengantar_pembahasan'); N.kesimpulan = v('nr_kesimpulan'); N.saran_responden = v('nr_saran_responden');
+            lapD.skor.dimensi.forEach(d => { N.dimensi[d.kode] = { teks: v('nr_dim_' + d.kode), tindak_lanjut: v('nr_tl_' + d.kode) }; });
+            N.tema_komentar = v('nr_tema').split('\n').map(s => s.trim()).filter(Boolean).map(s => {
+                const m = /^(.*?)\s+[—-]\s+(.*?)(?:\s*\((sering|beberapa|sedikit)\))?$/i.exec(s);
+                return m ? { tema: m[1], uraian: m[2], frekuensi: m[3] || '' } : { tema: s, uraian: '', frekuensi: '' };
+            });
+            N.saran = [...document.querySelectorAll('#tabelSaran .baris-saran')].map(tr => ({ uraian: tr.querySelector('.s-uraian').value.trim(), penanggung_jawab: tr.querySelector('.s-pj').value.trim(),
+                tenggat: tr.querySelector('.s-tenggat').value.trim(), prioritas: tr.querySelector('.s-prioritas').value })).filter(s => s.uraian);
+            N.tanggal = document.getElementById('lapTanggal').value || null;
+        }
+        function tampilkanPeriksa() {
+            ambilFormLaporan();
+            const temuan = lbPeriksaNarasi(lapNarasi, lapD, lapSah);
+            document.querySelectorAll('#lapForm .nr-periksa').forEach(el => {
+                const t = temuan[el.dataset.untuk];
+                el.innerHTML = t ? `<div class="small mt-1"><span class="badge bg-warning text-dark">periksa angka</span> ${t.slice(0, 4).map(x => `<b>${esc(x.angka)}</b> <span class="text-muted">“${esc(x.kalimat.slice(0, 110))}”</span>`).join('; ')}</div>` : '';
+            });
+            return temuan;
+        }
+
+        // Panggil analis AI (Edge Function). Menunggu & mengulang bila batas gratis tercapai.
+        async function panggilAILaporan(tugas, konteks, info) {
+            for (let coba = 0; coba < 4; coba++) {
+                const { data, error } = await supabaseClient.functions.invoke('generate-laporan-ai', { body: { tugas, periode: lapD.periode.nama, konteks } });
+                let isi = data;
+                if (error) { try { isi = await error.context.json(); } catch (e) { isi = { error: error.message }; } }
+                if (isi && isi.hasil) return isi;
+                if (isi && isi.tunggu_detik) { const d = Math.min(90, isi.tunggu_detik + 2); info(`Batas pemakaian AI gratis tercapai, menunggu ${d} detik...`); await tundaLap(d * 1000); continue; }
+                throw new Error((isi && isi.error) || 'Layanan AI tidak menjawab.');
+            }
+            throw new Error('Batas pemakaian AI gratis masih tercapai. Coba lagi beberapa menit lagi.');
+        }
+        window.susunLaporanAI = async function() {
+            if (lapSibuk) return;
+            ambilFormLaporan();
+            const disunting = Object.values(lapNarasi.sumber || {}).includes('disunting');
+            const t = await Swal.fire({ title: 'Analisis dengan agen AI?', icon: 'question', showCancelButton: true, confirmButtonText: 'Mulai', cancelButtonText: 'Batal',
+                html: `Agen AI akan menyusun pembahasan 12 dimensi, ${document.getElementById('lapKomentarAI').checked && lapD.komentar.length ? 'merangkum komentar responden, ' : ''}lalu ringkasan eksekutif, kesimpulan, dan saran. Perkiraan 1–2 menit.${disunting ? '<br><b class="text-danger">Teks yang sudah Anda sunting akan diganti.</b>' : ''}<br><small class="text-muted">Kata pengantar tidak diubah.</small>` });
+            if (!t.isConfirmed) return;
+            lapSibuk = true;
+            const prog = document.getElementById('lapProgres'), btn = document.getElementById('btnSusunAI');
+            btn.disabled = true;
+            const info = x => { prog.innerHTML = `<i class="fas fa-spinner fa-spin me-1"></i> ${esc(x)}`; };
+            const langkah = [
+                { tugas: 'budaya_dimensi', label: 'Pembahasan dimensi 1–6', konteks: () => lbKonteksAI('budaya_dimensi', lapD, { dimensi: lapD.skor.dimensi.slice(0, 6) }) },
+                { tugas: 'budaya_dimensi', label: 'Pembahasan dimensi 7–12', konteks: () => lbKonteksAI('budaya_dimensi', lapD, { dimensi: lapD.skor.dimensi.slice(6) }) }];
+            if (document.getElementById('lapKomentarAI').checked && lapD.komentar.length) langkah.push({ tugas: 'budaya_komentar', label: 'Merangkum komentar responden', konteks: () => lbKonteksAI('budaya_komentar', lapD) });
+            langkah.push({ tugas: 'budaya_simpulan', label: 'Ringkasan eksekutif, kesimpulan & saran', konteks: () => lbKonteksAI('budaya_simpulan', lapD, { narasi: lapNarasi }) });
+            const gagal = [];
+            for (let i = 0; i < langkah.length; i++) {
+                const L = langkah[i];
+                info(`(${i + 1}/${langkah.length}) ${L.label}...`);
+                try {
+                    const r = await panggilAILaporan(L.tugas, L.konteks(), info);
+                    lbTerapkanAI(lapNarasi, L.tugas, r.hasil, r.model);
+                    lapModel = r.model;
+                    gambarFormLaporan();
+                } catch (e) {
+                    gagal.push(`${L.label}: ${e.message}`);
+                    if (/tidak tersedia|API key|khusus|Tidak terautentikasi|Sesi/i.test(e.message)) break;
+                }
+                if (i < langkah.length - 1) await tundaLap(4000);   // jeda agar tidak melewati batas per menit
+            }
+            lapSibuk = false; btn.disabled = false;
+            const temuan = tampilkanPeriksa();
+            const nTanda = Object.values(temuan).reduce((a, b) => a + b.length, 0);
+            if (gagal.length) prog.innerHTML = `<span class="text-danger"><i class="fas fa-exclamation-triangle me-1"></i>${gagal.map(esc).join('<br>')}</span><br><span class="text-muted">Bagian yang gagal tetap berisi narasi otomatis tanpa AI.</span>`;
+            else prog.innerHTML = `<span class="text-success"><i class="fas fa-check me-1"></i>Analisis selesai (${esc(lapModel || '')}).</span> ${nTanda ? `<span class="text-warning fw-bold">${nTanda} angka perlu diperiksa.</span>` : 'Semua angka cocok dengan data.'} Tinjau dan sunting, lalu simpan.`;
+            await simpanNarasiLaporan(true);
+        };
+        window.isiLaporanAturan = async function() {
+            const t = await Swal.fire({ title: 'Isi ulang narasi otomatis?', text: 'Semua narasi (kecuali kata pengantar) diganti dengan narasi baku dari data, tanpa AI.', icon: 'warning', showCancelButton: true, confirmButtonText: 'Isi ulang', cancelButtonText: 'Batal' });
+            if (!t.isConfirmed) return;
+            ambilFormLaporan();
+            const kp = lapNarasi.kata_pengantar, tgl = lapNarasi.tanggal;
+            lapNarasi = lbNarasiAturan(lapD, lapInst); lapNarasi.kata_pengantar = kp; lapNarasi.tanggal = tgl;
+            gambarFormLaporan();
+        };
+        window.simpanNarasiLaporan = async function(diam) {
+            ambilFormLaporan();
+            try { localStorage.setItem(kunciLokal(), JSON.stringify(lapNarasi)); } catch (e) { /* penuh / diblokir */ }
+            const { error } = await supabaseClient.from('survei_budaya_laporan').upsert({ id_periode: lapKunci.id_periode, cakupan: lapKunci.cakupan, narasi: lapNarasi, ai_model: lapModel || null }, { onConflict: 'id_periode,cakupan' });
+            if (error) {
+                const pesan = /does not exist|schema cache/i.test(error.message) ? 'Tabel survei_budaya_laporan belum dibuat (jalankan migrasi 20261212090000). Draf disimpan sementara di peramban ini.' : error.message;
+                if (diam !== true) Swal.fire('Tersimpan lokal', esc(pesan), 'warning'); else document.getElementById('lapProgres').insertAdjacentHTML('beforeend', `<div class="text-warning small">${esc(pesan)}</div>`);
+                return;
+            }
+            if (diam !== true) Swal.fire({ title: 'Draf tersimpan', icon: 'success', timer: 1200, showConfirmButton: false });
+        };
+        window.unduhLaporanLengkap = async function() {
+            const temuan = tampilkanPeriksa();
+            const nTanda = Object.values(temuan).reduce((a, b) => a + b.length, 0);
+            if (nTanda) {
+                const t = await Swal.fire({ title: `${nTanda} angka belum terverifikasi`, html: 'Ada angka di narasi yang tidak ditemukan di data survei (bertanda <b>periksa angka</b>). Tetap unduh?', icon: 'warning', showCancelButton: true, confirmButtonText: 'Tetap unduh', cancelButtonText: 'Periksa dulu' });
+                if (!t.isConfirmed) return;
+            }
+            const prog = document.getElementById('lapProgres');
+            prog.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Menyusun dokumen Word...';
+            try {
+                await tundaLap(30);
+                const doc = lbDokumen(lapD, lapNarasi, lapInst, { tanggal: lapNarasi.tanggal, draf: document.getElementById('lapDraf').checked });
+                const nama = lapNamaBerkas(`Laporan ${/budaya/i.test(lapD.periode.nama) ? '' : 'Survei Budaya Keselamatan '}${lapD.periode.nama} ${lapD.cakupan === 'SEMUA' ? '' : lapD.cakupan}`) + '.docx';
+                await lapUnduhDokumen(doc, nama);
+                prog.innerHTML = `<span class="text-success"><i class="fas fa-check me-1"></i>${esc(nama)} diunduh. Di Word, klik kanan Daftar Isi → Update Field bila belum tampil.</span>`;
+                simpanNarasiLaporan(true);
+            } catch (e) {
+                console.error(e);
+                prog.innerHTML = `<span class="text-danger">Gagal menyusun dokumen: ${esc(e.message)}</span>`;
+            }
+        };
 
         // ==========================================================
         // EXPORT KE MS WORD
