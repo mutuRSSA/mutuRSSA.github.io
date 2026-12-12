@@ -247,7 +247,7 @@
                 </div>
                 
                 <div class="modal-footer bg-light d-print-none">
-                    <button type="button" class="btn btn-danger fw-bold px-4" onclick="cetakKemenkes(window.__detailInsiden)"><i class="fas fa-file-medical me-1"></i> Laporan Format Kemenkes</button>
+                    <button type="button" class="btn btn-danger fw-bold px-4" onclick="cetakKemenkes(window.__detailInsiden)"><i class="fas fa-file-medical me-1"></i> Cetak Laporan</button>
                     <button type="button" class="btn btn-outline-primary fw-bold px-4 me-auto" onclick="window.print()"><i class="fas fa-print me-1"></i> Cetak Ringkas</button>
                     <button type="button" class="btn btn-secondary fw-bold px-4" data-bs-dismiss="modal">Tutup</button>
                 </div>
@@ -594,7 +594,7 @@
                     aksiHtml += `<button class="btn btn-sm btn-outline-dark w-100 mb-1" onclick="catatLaporEksternal('${idInsiden}')"><i class="fas fa-paper-plane me-1"></i> ${row.lapor_eksternal_pada ? 'Laporan KNKP \u2713' : 'Catat Laporan KNKP'}</button>`;
                 }
 
-                aksiHtml += `<button class="btn btn-sm btn-outline-danger w-100 mb-1" onclick="cetakKemenkes('${idInsiden}')" title="Laporan insiden format Kemenkes/KNKP (Word atau PDF)"><i class="fas fa-file-medical me-1"></i> Laporan Kemenkes</button>`;
+                aksiHtml += `<button class="btn btn-sm btn-outline-danger w-100 mb-1" onclick="cetakKemenkes('${idInsiden}')" title="Laporan insiden format Kemenkes/KNKP (Word atau PDF)"><i class="fas fa-file-medical me-1"></i> Cetak Laporan</button>`;
                 if (isAdmin) {
                     aksiHtml += `<button class="btn btn-sm btn-outline-secondary w-100 fw-bold" onclick="hapusLaporan('${idInsiden}')"><i class="fas fa-trash me-1"></i> Hapus Kasus</button>`;
                 }
