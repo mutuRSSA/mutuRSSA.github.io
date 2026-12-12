@@ -92,6 +92,8 @@ function loadNavigation() {
         if (allowedPages.includes("kepatuhan_pelaporan.html")) htmlSubMenuMutu += `<a href="kepatuhan_pelaporan.html" class="list-group-item list-group-item-action py-2 ps-5 sidebar-link border-0" id="menu-kepatuhan" style="font-size: 0.95rem;"><i class="fas fa-clipboard-check me-2"></i> Kepatuhan Pelaporan</a>`;
         if (allowedPages.includes("laporan_mutu.html")) htmlSubMenuMutu += `<a href="laporan_mutu.html" class="list-group-item list-group-item-action py-2 ps-5 sidebar-link border-0" id="menu-laporan-mutu" style="font-size: 0.95rem;"><i class="fas fa-chart-pie me-2"></i> Dasbor Capaian Mutu</a>`;
         if (allowedPages.includes("form_pdsa.html")) htmlSubMenuMutu += `<a href="form_pdsa.html" class="list-group-item list-group-item-action py-2 ps-5 sidebar-link border-0" id="menu-form-pdsa" style="font-size: 0.95rem;"><i class="fas fa-clipboard-list me-2"></i> Ruang Kerja PDSA</a>`;
+        // Unit memantau & melanjutkan PDSA-nya sendiri (Komite memakai menu di Panel Komite Mutu)
+        if (allowedPages.includes("daftar_pdsa.html") && !allowedPages.includes("manajemen_akun.html")) htmlSubMenuMutu += `<a href="daftar_pdsa.html" class="list-group-item list-group-item-action py-2 ps-5 sidebar-link border-0" id="menu-daftar-pdsa-unit" style="font-size: 0.95rem;"><i class="fas fa-tasks me-2"></i> Pemantauan PDSA Unit</a>`;
     }
 
     let menuMutu = isLoggedIn && htmlSubMenuMutu !== ''
@@ -242,7 +244,10 @@ function loadNavigation() {
     else if (page === 'survey_budaya.html') { document.getElementById('menu-survey-budaya')?.classList.add('active'); document.getElementById('collapseKeselamatan')?.classList.add('show'); }
     else if (page === 'laporan_komprehensif.html') { document.getElementById('menu-laporan-komprehensif')?.classList.add('active'); }
     else if (page === 'validasi_mutu.html') { document.getElementById('menu-validasi')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
-    else if (page === 'daftar_pdsa.html') { document.getElementById('menu-daftar-pdsa')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
+    else if (page === 'daftar_pdsa.html') {
+        if (document.getElementById('menu-daftar-pdsa')) { document.getElementById('menu-daftar-pdsa').classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
+        else { document.getElementById('menu-daftar-pdsa-unit')?.classList.add('active'); document.getElementById('collapseMutu')?.classList.add('show'); }
+    }
     else if (page === 'daftar_insiden.html') { document.getElementById('menu-daftar-ikp')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
     // Analisis Sederhana & RCA dibuka dari kasus di Daftar Insiden (tidak ada di sidebar)
     else if (page === 'analisis_sederhana.html' || page === 'analisis_rca.html') { document.getElementById('menu-daftar-ikp')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }

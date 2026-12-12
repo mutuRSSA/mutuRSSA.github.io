@@ -49,6 +49,7 @@
                     <p class="mb-0 text-white-50" style="font-size:0.9rem;">Siklus Continuous Quality Improvement (Plan-Do-Study-Act)</p>
                 </div>
                 <div class="d-flex gap-2">
+                    <a href="daftar_pdsa.html" class="btn btn-outline-light fw-bold shadow-sm"><i class="fas fa-list me-1"></i> Daftar PDSA</a>
                     <button class="btn btn-outline-light fw-bold shadow-sm" onclick="window.print()"><i class="fas fa-print me-1"></i> Cetak Dokumen</button>
                     <button class="btn btn-primary fw-bold shadow-sm" onclick="simpanPDSA()"><i class="fas fa-save me-1"></i> Simpan Progres</button>
                 </div>
@@ -528,11 +529,13 @@
             let studyData = { data_sebelum: document.getElementById('study_data_sebelum').value, data_sesudah: document.getElementById('study_data_sesudah').value, analisis: document.getElementById('study_analisis').value };
             let actData = { keputusan: document.getElementById('act_keputusan').value, tindak_lanjut: document.getElementById('act_tindak_lanjut').value };
 
+            // Fase = tahap terakhir yang sudah diisi; SELESAI bila keputusan ACT sudah ditetapkan
+            const isi = id => String(document.getElementById(id).value || '').trim() !== '';
             let faseCurrent = 'PLAN';
-            if(document.getElementById('do_pelaksanaan').value) faseCurrent = 'DO';
-            if(document.getElementById('study_analisis').value) faseCurrent = 'STUDY';
-            if(document.getElementById('act_keputusan').value) faseCurrent = 'ACT';
-            if(document.getElementById('act_keputusan').value !== "") faseCurrent = 'SELESAI';
+            if (isi('do_pelaksanaan') || isi('do_hambatan')) faseCurrent = 'DO';
+            if (isi('study_analisis') || isi('study_data_sesudah')) faseCurrent = 'STUDY';
+            if (isi('act_tindak_lanjut')) faseCurrent = 'ACT';
+            if (isi('act_keputusan')) faseCurrent = 'SELESAI';
 
             const payloadData = {
                 unit_kerja: selUnit, // <-- SEKARANG MENGAMBIL DARI PILIHAN DROPDOWN
@@ -623,6 +626,13 @@
                     document.getElementById('act_keputusan').value = data.act_data.keputusan || "";
                     document.getElementById('act_tindak_lanjut').value = data.act_data.tindak_lanjut || "";
                 }
+
+                // Buka langsung tab fase yang perlu diisi berikutnya (atau ?fase=do|study|act dari Daftar PDSA)
+                const BERIKUT = { PLAN: 'do', DO: 'study', STUDY: 'act', ACT: 'act', SELESAI: 'act' };
+                const faseUrl = String(urlParams.get('fase') || '').toLowerCase();
+                const tujuan = ['plan', 'do', 'study', 'act'].includes(faseUrl) ? faseUrl : BERIKUT[String(data.fase_saat_ini || 'PLAN').toUpperCase()] || 'plan';
+                const tombol = document.querySelector(`#pdsaTabs button[data-bs-target="#tab-${tujuan}"]`);
+                if (tombol && window.bootstrap) bootstrap.Tab.getOrCreateInstance(tombol).show();
 
             } catch(e) {
                 console.error(e);

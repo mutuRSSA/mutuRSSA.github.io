@@ -24,6 +24,11 @@
     .f-study { background-color: #f3e5f5; color: #8e24aa; border: 1px solid #8e24aa; }
     .f-act { background-color: #e8f5e9; color: #2e7d32; border: 1px solid #2e7d32; }
     .f-selesai { background-color: #2e7d32; color: #fff; border: 1px solid #2e7d32; box-shadow: 0 2px 5px rgba(46,125,50,0.3);}
+    .langkah { display: flex; gap: 4px; margin-bottom: 12px; }
+    .langkah div { flex: 1; text-align: center; font-size: 0.7rem; font-weight: 700; padding: 3px 0; border-radius: 4px; background: #eef1f5; color: #9aa4b2; }
+    .langkah div.sudah { background: #d1f0dc; color: #1e7b3c; }
+    .langkah div.kini { background: #0dcaf0; color: #fff; }
+    .ringkas-fase { cursor: pointer; }
     </style>
 </head>
 <body>
@@ -44,6 +49,8 @@
                     </a>
                 </div>
             </div>
+
+            <div class="d-flex flex-wrap gap-2 mb-3" id="ringkasFase"></div>
 
             <div class="row g-2 mb-4 p-3 bg-light rounded border align-items-center">
                 <div class="col-md-5">
@@ -116,6 +123,7 @@
                 semuaPDSA = data || [];
                 document.getElementById('loadingMessage').style.display = 'none';
                 tampilkanKartuPDSA(semuaPDSA);
+                tampilkanRingkasFase();
 
             } catch (err) {
                 console.error(err);
@@ -155,7 +163,18 @@
                     if(tujuan.length > 60) tujuan = tujuan.substring(0, 60) + "...";
                 }
 
-                let btnAksiHtml = `<a href="form_pdsa.html?id_pdsa=${id}" class="btn btn-sm btn-outline-info fw-bold w-100 shadow-sm"><i class="fas fa-edit me-1"></i> Update Progress / Cetak</a>`;
+                // Tombol utama: lanjut ke fase berikutnya (unit maupun Komite)
+                const LANJUT = { PLAN: ['do', 'Lanjutkan: isi DO (Pelaksanaan)', 'btn-warning'], DO: ['study', 'Lanjutkan: isi STUDY (Evaluasi)', 'btn-warning'],
+                                 STUDY: ['act', 'Lanjutkan: isi ACT (Keputusan)', 'btn-warning'], ACT: ['act', 'Tetapkan keputusan ACT', 'btn-warning'] };
+                const lj = LANJUT[fase];
+                let btnAksiHtml = lj
+                    ? `<a href="form_pdsa.html?id_pdsa=${encodeURIComponent(id)}&fase=${lj[0]}" class="btn btn-sm ${lj[2]} fw-bold w-100 shadow-sm mb-2"><i class="fas fa-arrow-right me-1"></i> ${lj[1]}</a>`
+                    : '';
+                btnAksiHtml += `<a href="form_pdsa.html?id_pdsa=${encodeURIComponent(id)}&fase=plan" class="btn btn-sm btn-outline-info fw-bold w-100 shadow-sm"><i class="fas fa-${fase === 'SELESAI' ? 'eye' : 'edit'} me-1"></i> ${fase === 'SELESAI' ? 'Lihat / Cetak' : 'Buka Lembar Kerja / Cetak'}</a>`;
+                const urutan = ['PLAN', 'DO', 'STUDY', 'ACT'];
+                const posisi = fase === 'SELESAI' ? 4 : Math.max(0, urutan.indexOf(fase));
+                const langkahHtml = `<div class="langkah">${urutan.map((f, i) => `<div class="${i < posisi ? 'sudah' : i === posisi ? 'kini' : ''}">${f}</div>`).join('')}</div>`;
+                const diperbarui = p.diperbarui_pada ? new Date(p.diperbarui_pada).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : tgl;
                 
                 // Tambahkan Tombol Hapus Khusus Komite Mutu
                 if(isAdminMutu(sessionMutu.role)) {
@@ -170,6 +189,8 @@
                                 <span class="fase-badge ${badgeClass} shadow-sm">${esc(fase)}</span>
                             </div>
                             <h5 class="fw-bold text-dark mb-1 lh-base" style="font-size: 1.05rem;">${esc(p.judul_indikator)}</h5>
+                            <small class="text-muted d-block mb-2">Dibuat ${tgl} · diperbarui ${diperbarui}</small>
+                            ${langkahHtml}
                             <small class="text-primary fw-bold d-block mb-3"><i class="fas fa-calendar-check me-1"></i> Analisis Periode: ${esc(p.periode_analisis || '-')}${p.id_profil ? '' : ' <span class="badge bg-warning text-dark" title="Belum tertaut ke profil indikator; buka dan pilih ulang indikatornya">indikator belum dipilih ulang</span>'}</small>
                             
                             <div class="bg-light p-2 rounded border mb-3 flex-grow-1" style="font-size: 0.85rem;">
@@ -188,6 +209,17 @@
                 `;
             });
         }
+
+        // Ringkasan jumlah per fase (klik = saring)
+        function tampilkanRingkasFase() {
+            const n = { PLAN: 0, DO: 0, STUDY: 0, ACT: 0, SELESAI: 0 };
+            semuaPDSA.forEach(p => { const f = String(p.fase_saat_ini || 'PLAN').toUpperCase(); if (f in n) n[f]++; });
+            const kelas = { PLAN: 'f-plan', DO: 'f-do', STUDY: 'f-study', ACT: 'f-act', SELESAI: 'f-selesai' };
+            const berjalan = n.PLAN + n.DO + n.STUDY + n.ACT;
+            document.getElementById('ringkasFase').innerHTML = `<span class="fase-badge bg-light text-dark border ringkas-fase" onclick="pilihFase('SEMUA')">${semuaPDSA.length} PDSA · ${berjalan} berjalan</span>`
+                + Object.keys(n).map(f => `<span class="fase-badge ${kelas[f]} ringkas-fase" onclick="pilihFase('${f}')">${f}: ${n[f]}</span>`).join('');
+        }
+        window.pilihFase = function(f) { document.getElementById('filterFase').value = f; saringPDSA(); };
 
         window.saringPDSA = function() {
             let teksCari = document.getElementById('cariPdsa').value.toLowerCase().trim();
