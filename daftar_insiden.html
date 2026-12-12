@@ -211,6 +211,7 @@
                                 <tr><td class="text-muted fw-bold">No RM</td><td id="dtl_rm"></td></tr>
                                 <tr><td class="text-muted fw-bold">Umur & Jenis Kelamin</td><td id="dtl_umur_jk"></td></tr>
                                 <tr><td class="text-muted fw-bold">Penanggung Biaya</td><td id="dtl_biaya"></td></tr>
+                                <tr><td class="text-muted fw-bold">Insiden Menyangkut</td><td id="dtl_menyangkut"></td></tr>
                             </table>
                         </div>
                     </div>
@@ -246,7 +247,8 @@
                 </div>
                 
                 <div class="modal-footer bg-light d-print-none">
-                    <button type="button" class="btn btn-outline-primary fw-bold px-4 me-auto" onclick="window.print()"><i class="fas fa-print me-1"></i> Cetak Laporan Awal</button>
+                    <button type="button" class="btn btn-danger fw-bold px-4" onclick="cetakKemenkes(window.__detailInsiden)"><i class="fas fa-file-medical me-1"></i> Laporan Format Kemenkes</button>
+                    <button type="button" class="btn btn-outline-primary fw-bold px-4 me-auto" onclick="window.print()"><i class="fas fa-print me-1"></i> Cetak Ringkas</button>
                     <button type="button" class="btn btn-secondary fw-bold px-4" data-bs-dismiss="modal">Tutup</button>
                 </div>
             </div>
@@ -291,6 +293,9 @@
     <script src="config.js?v=20261007"></script>
     <script src="auth.js?v=20261005b"></script>
     <script src="components.js?v=20261007"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docx@9.6.1/dist/index.iife.js"></script>
+    <script src="laporan_docx.js?v=20261001"></script>
+    <script src="laporan_insiden_kemenkes.js?v=20261212"></script>
 
     <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
@@ -589,6 +594,7 @@
                     aksiHtml += `<button class="btn btn-sm btn-outline-dark w-100 mb-1" onclick="catatLaporEksternal('${idInsiden}')"><i class="fas fa-paper-plane me-1"></i> ${row.lapor_eksternal_pada ? 'Laporan KNKP \u2713' : 'Catat Laporan KNKP'}</button>`;
                 }
 
+                aksiHtml += `<button class="btn btn-sm btn-outline-danger w-100 mb-1" onclick="cetakKemenkes('${idInsiden}')" title="Laporan insiden format Kemenkes/KNKP (Word atau PDF)"><i class="fas fa-file-medical me-1"></i> Laporan Kemenkes</button>`;
                 if (isAdmin) {
                     aksiHtml += `<button class="btn btn-sm btn-outline-secondary w-100 fw-bold" onclick="hapusLaporan('${idInsiden}')"><i class="fas fa-trash me-1"></i> Hapus Kasus</button>`;
                 }
@@ -622,6 +628,7 @@
         window.lihatDetail = function(uuid) {
             const data = listSemuaInsiden.find(r => r.id_insiden === uuid);
             if(!data) return;
+            window.__detailInsiden = uuid;
 
             let banner = document.getElementById('modalBanner');
             banner.className = 'p-3 mb-3 rounded text-center fw-bold shadow-sm text-white';
@@ -666,6 +673,7 @@
                 document.getElementById('dtl_nama_pasien').innerText = data.nama_pasien || '-';
                 document.getElementById('dtl_rm').innerText = data.no_rm || '-';
                 document.getElementById('dtl_biaya').innerText = spesifik.penanggung_biaya || '-';
+                document.getElementById('dtl_menyangkut').innerText = spesifik.menyangkut_pasien || '- (belum tercatat)';
                 
                 let umurTxt = `${spesifik.umur_tahun || 0} thn, ${spesifik.umur_bulan || 0} bln, ${spesifik.umur_hari || 0} hari`;
                 document.getElementById('dtl_umur_jk').innerText = `${umurTxt} | ${spesifik.jenis_kelamin || '-'}`;
@@ -692,6 +700,55 @@
             document.getElementById('dtl_pelaksana').innerText = data.pelaksana_tindakan;
 
             new bootstrap.Modal(document.getElementById('modalDetail')).show();
+        };
+
+        // ---------------- Laporan insiden format Kemenkes (KNKP) ----------------
+        window.cetakKemenkes = async function(uuid) {
+            const r = listSemuaInsiden.find(x => x.id_insiden === uuid);
+            if (!r) return;
+            const kpc = r.jenis_insiden === 'KPC';
+            const pilih = await Swal.fire({
+                title: 'Laporan Format Kemenkes',
+                html: `<div class="text-start small">
+                    <p class="mb-2">${kpc ? 'Laporan KPC' : 'Data pasien, rincian kejadian, grading, dan hasil investigasi'} disusun mengikuti format pelaporan insiden Kementerian Kesehatan (KNKP), dengan kop dan tanda tangan rumah sakit.</p>
+                    ${kpc ? '' : `<label class="fw-bold mb-1">Identitas pasien</label>
+                    <select id="lkIdentitas" class="form-select form-select-sm mb-1">
+                        <option value="tidak" selected>Tanpa nama &amp; No. RM (sesuai format KNKP)</option>
+                        <option value="inisial">Inisial nama pasien</option>
+                        <option value="lengkap">Nama lengkap &amp; No. RM (dokumen internal RS)</option>
+                    </select>
+                    <div class="text-muted" style="font-size:.75rem">Format KNKP tidak memuat identitas pasien. Pilih nama lengkap hanya untuk arsip internal Komite.</div>`}
+                    ${r.investigasi_komite || kpc ? '' : '<div class="alert alert-warning py-1 px-2 mt-2 mb-0">Investigasi belum dilaksanakan; bagian Hasil Investigasi akan berisi keterangan tersebut.</div>'}
+                </div>`,
+                showDenyButton: true, showCancelButton: true,
+                confirmButtonText: '<i class="fas fa-file-word me-1"></i> Unduh Word',
+                denyButtonText: '<i class="fas fa-print me-1"></i> Cetak / PDF',
+                cancelButtonText: 'Batal', confirmButtonColor: '#0d6efd', denyButtonColor: '#dc3545',
+                preConfirm: () => ({ identitas: (document.getElementById('lkIdentitas') || {}).value || 'tidak' }),
+                preDeny: () => ({ identitas: (document.getElementById('lkIdentitas') || {}).value || 'tidak' })
+            });
+            if (pilih.isDismissed) return;
+            const opsi = pilih.value || { identitas: 'tidak' };
+            Swal.fire({ title: 'Menyusun laporan...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            try {
+                const [tlRes, inst] = await Promise.all([
+                    supabaseClient.from('insiden_tindak_lanjut').select('*').eq('id_insiden', uuid).order('dibuat_pada'),
+                    ambilInstitusi().catch(() => ({ ...INSTITUSI_BAWAAN }))
+                ]);
+                if (tlRes.error) console.warn('Tindak lanjut tidak termuat:', tlRes.error.message);
+                const model = lkSusun(r, tlRes.data || [], opsi);
+                if (pilih.isConfirmed) {
+                    const doc = lkDokumenWord(model, inst);
+                    await lapUnduhDokumen(doc, lapNamaBerkas(`Laporan Insiden ${model.nomor} ${r.jenis_insiden || ''}`) + '.docx');
+                    Swal.fire({ title: 'Laporan diunduh', text: model.nomor, icon: 'success', timer: 1500, showConfirmButton: false });
+                } else {
+                    Swal.close();
+                    lkCetak(model, inst);
+                }
+            } catch (e) {
+                console.error(e);
+                Swal.fire('Gagal menyusun laporan', pesanGagal(e), 'error');
+            }
         };
 
         window.bukaRCA = function(uuid) {

@@ -166,6 +166,20 @@
                             <option value="Karyawan Lain">Karyawan Lain</option>
                         </select>
                     </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">Insiden Menyangkut Pasien <span class="text-danger">*</span></label>
+                        <select class="form-select" id="inp_menyangkut" required>
+                            <option value="">-- Pilih --</option>
+                            <option value="Pasien rawat inap">Pasien rawat inap</option>
+                            <option value="Pasien rawat jalan">Pasien rawat jalan</option>
+                            <option value="Pasien IGD">Pasien IGD</option>
+                            <option value="Lain-lain">Lain-lain (mis. penunggu pasien, pengunjung)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 d-none" id="boxMenyangkutLain">
+                        <label class="form-label fw-bold">Sebutkan <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="inp_menyangkut_lain" maxlength="100" placeholder="Contoh: Penunggu pasien">
+                    </div>
 
                     <div class="col-md-12 mt-3">
                         <label class="form-label fw-bold">Tindakan Lanjut Seketika <span class="text-danger">*</span></label>
@@ -256,6 +270,9 @@
 
             await loadUnitDropdown();
             hitungGrading();
+
+            // Insiden menyangkut pasien: "Lain-lain" wajib disebutkan
+            document.getElementById('inp_menyangkut').addEventListener('change', aturMenyangkutLain);
 
             // Toggle Textarea Pencegahan
             document.querySelectorAll('input[name="pernah_terjadi"]').forEach(radio => {
@@ -348,6 +365,13 @@
             hideWarna.value = warna;
         };
 
+        function aturMenyangkutLain() {
+            const lain = document.getElementById('inp_menyangkut').value === 'Lain-lain';
+            document.getElementById('boxMenyangkutLain').classList.toggle('d-none', !lain);
+            const inp = document.getElementById('inp_menyangkut_lain');
+            if (lain) inp.setAttribute('required', 'required'); else { inp.removeAttribute('required'); inp.value = ''; }
+        }
+
         // SIMPAN DATA IKP KE SUPABASE (JSONB)
         document.getElementById('ikpForm').addEventListener('submit', async function(e) {
             e.preventDefault();
@@ -365,6 +389,10 @@
                 penanggung_biaya: document.getElementById('inp_biaya').value,
                 tgl_pelayanan: document.getElementById('inp_tgl_pelayanan').value,
                 terjadi_pada_pasien: document.getElementById('inp_terjadi_pada').value,
+                // Butir 9 format pelaporan Kemenkes: Pasien rawat inap / rawat jalan / IGD / Lain-lain (sebutkan)
+                menyangkut_pasien: document.getElementById('inp_menyangkut').value === 'Lain-lain'
+                    ? `Lain-lain (${document.getElementById('inp_menyangkut_lain').value.trim()})`
+                    : document.getElementById('inp_menyangkut').value,
                 unit_penyebab: document.getElementById('inp_unit_penyebab').value,
                 pelapor_pertama: document.getElementById('inp_pelapor_pertama').value,
                 pernah_terjadi_sebelumnya: document.getElementById('radYa').checked ? "Ya" : "Tidak",
@@ -400,6 +428,7 @@
                     allowOutsideClick: false
                 }).then(() => {
                     document.getElementById('ikpForm').reset();
+                    aturMenyangkutLain();
                     // Kembalikan isian otomatis & lepas "wajib" di kotak pencegahan yang tersembunyi
                     const kini = new Date();
                     kini.setMinutes(kini.getMinutes() - kini.getTimezoneOffset());
