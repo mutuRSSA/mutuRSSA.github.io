@@ -359,6 +359,39 @@ end $$;
 
 
 --
+-- Name: buat_sesi_supervisi_pmkp(text, date, time without time zone, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.buat_sesi_supervisi_pmkp(p_unit text, p_tanggal date, p_jam time without time zone, p_petugas text, p_pj_unit text DEFAULT NULL::text) RETURNS uuid
+    LANGUAGE plpgsql
+    SET search_path TO 'public'
+    AS $$
+declare v_id uuid; v_unit text; v_n int;
+begin
+  if auth.uid() is not null and not public.mutu_is_admin() then
+    raise exception 'Hanya Komite Mutu yang dapat melakukan supervisi.';
+  end if;
+  select nama_unit into v_unit from public.master_unit where lower(btrim(nama_unit)) = lower(btrim(p_unit)) limit 1;
+  if v_unit is null then raise exception 'Unit "%" tidak terdaftar di Pengaturan Unit Kerja.', p_unit; end if;
+  if coalesce(btrim(p_petugas), '') = '' then raise exception 'Nama petugas supervisi wajib diisi.'; end if;
+
+  insert into public.supervisi_pmkp_sesi (unit_kerja, tanggal, jam, petugas, pj_unit)
+  values (v_unit, coalesce(p_tanggal, current_date), p_jam, btrim(p_petugas), nullif(btrim(p_pj_unit), ''))
+  returning id into v_id;
+
+  insert into public.supervisi_pmkp_hasil (id_sesi, id_butir, urut, nomor, unsur, label_keterangan, kode_data)
+  select v_id, b.id, row_number() over (order by b.urut, b.id)::int, b.nomor, b.unsur, b.label_keterangan, b.kode_data
+    from public.supervisi_pmkp_butir b
+   where b.aktif;
+  get diagnostics v_n = row_count;
+  if v_n = 0 then raise exception 'Belum ada unsur ceklis yang aktif. Atur di Kelola Unsur Ceklis.'; end if;
+
+  update public.supervisi_pmkp_sesi set status = 'draft' where id = v_id;   -- hitung jumlah unsur
+  return v_id;
+end $$;
+
+
+--
 -- Name: buat_sesi_validasi(uuid, text, integer, integer, numeric, integer[], uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1484,6 +1517,115 @@ begin
   end if;
   new.temuan := nullif(btrim(new.temuan), '');
   new.tindakan_diambil := nullif(btrim(new.tindakan_diambil), '');
+  new.diperbarui_pada := now();
+  return new;
+end $$;
+
+
+--
+-- Name: jaga_supervisi_pmkp_butir(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.jaga_supervisi_pmkp_butir() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public'
+    AS $$
+begin
+  new.unsur := btrim(new.unsur);
+  new.nomor := nullif(btrim(new.nomor), '');
+  new.label_keterangan := nullif(btrim(new.label_keterangan), '');
+  new.diperbarui_pada := now();
+  return new;
+end $$;
+
+
+--
+-- Name: jaga_supervisi_pmkp_hasil(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.jaga_supervisi_pmkp_hasil() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public'
+    AS $$
+declare v_status text;
+begin
+  if coalesce(current_setting('mutu.lewati_audit', true), '') = 'on' then
+    return case when tg_op = 'DELETE' then old else new end;
+  end if;
+  -- Unsur template dihapus (on delete set null): tautan dilepas, riwayat tetap
+  if tg_op = 'UPDATE' and old.id_butir is not null and new.id_butir is null
+     and (new.hasil, new.keterangan, new.permasalahan, new.tindak_lanjut)
+         is not distinct from (old.hasil, old.keterangan, old.permasalahan, old.tindak_lanjut) then
+    return new;
+  end if;
+  select status into v_status from public.supervisi_pmkp_sesi
+   where id = case when tg_op = 'DELETE' then old.id_sesi else new.id_sesi end;
+  if v_status = 'selesai' then
+    raise exception 'Supervisi sudah selesai dan terkunci. Buka kembali untuk mengubah penilaian.';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  if tg_op = 'UPDATE' then
+    new.id_sesi := old.id_sesi; new.id_butir := old.id_butir; new.urut := old.urut; new.nomor := old.nomor;
+    new.unsur := old.unsur; new.label_keterangan := old.label_keterangan; new.kode_data := old.kode_data;
+  end if;
+  new.keterangan := nullif(btrim(new.keterangan), '');
+  new.permasalahan := nullif(btrim(new.permasalahan), '');
+  new.tindak_lanjut := nullif(btrim(new.tindak_lanjut), '');
+  new.diperbarui_pada := now();
+  return new;
+end $$;
+
+
+--
+-- Name: jaga_supervisi_pmkp_sesi(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.jaga_supervisi_pmkp_sesi() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_bypass boolean := coalesce(current_setting('mutu.lewati_audit', true), '') = 'on';
+  v_total int; v_ya int; v_tidak int; v_belum int; v_tanpa_masalah int; v_tanpa_ket int;
+begin
+  if tg_op = 'DELETE' then
+    if old.status = 'selesai' and not v_bypass then
+      raise exception 'Supervisi yang sudah selesai tidak dapat dihapus. Buka kembali dulu bila memang perlu dihapus.';
+    end if;
+    return old;
+  end if;
+
+  if v_bypass then return new; end if;
+
+  if tg_op = 'INSERT' then
+    if new.status <> 'draft' then raise exception 'Supervisi baru selalu dimulai sebagai draf.'; end if;
+    new.dibuat_oleh := coalesce(new.dibuat_oleh, (select nama_lengkap from public.profiles where id = auth.uid()), 'sistem');
+  else
+    new.unit_kerja := old.unit_kerja; new.dibuat_oleh := old.dibuat_oleh; new.dibuat_pada := old.dibuat_pada;
+    if old.status = 'selesai' and new.status = 'selesai' then
+      raise exception 'Supervisi sudah selesai dan terkunci. Buka kembali untuk mengubah.';
+    end if;
+  end if;
+
+  select count(*), count(*) filter (where hasil = 'ya'), count(*) filter (where hasil = 'tidak'),
+         count(*) filter (where hasil is null),
+         count(*) filter (where hasil = 'tidak' and coalesce(btrim(permasalahan), '') = ''),
+         count(*) filter (where hasil = 'ya' and label_keterangan is not null and coalesce(btrim(keterangan), '') = '')
+    into v_total, v_ya, v_tidak, v_belum, v_tanpa_masalah, v_tanpa_ket
+    from public.supervisi_pmkp_hasil where id_sesi = new.id;
+  new.jml_butir := v_total;
+
+  if new.status = 'selesai' then
+    if v_total = 0 then raise exception 'Supervisi belum berisi unsur ceklis.'; end if;
+    if v_belum > 0 then raise exception 'Masih ada % unsur yang belum dinilai.', v_belum; end if;
+    if v_tanpa_masalah > 0 then raise exception '% unsur bernilai Tidak belum diisi permasalahannya.', v_tanpa_masalah; end if;
+    if v_tanpa_ket > 0 then raise exception '% unsur bernilai Ya belum diisi keterangan tambahannya (mis. metode sosialisasi).', v_tanpa_ket; end if;
+    new.jml_ya := v_ya; new.jml_tidak := v_tidak;
+    new.kepatuhan := round(v_ya * 100.0 / v_total, 2);
+    new.selesai_pada := now();
+  else
+    new.kepatuhan := null; new.selesai_pada := null; new.jml_ya := 0; new.jml_tidak := 0;
+  end if;
   new.diperbarui_pada := now();
   return new;
 end $$;
@@ -2867,41 +3009,6 @@ CREATE TABLE public.batas_kiriman (
 
 
 --
--- Name: cadangan_kontrol_risiko; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.cadangan_kontrol_risiko (
-    id bigint NOT NULL,
-    batch text NOT NULL,
-    id_risiko text NOT NULL,
-    kontrol_lama text,
-    id_tindakan uuid,
-    dikosongkan boolean DEFAULT false NOT NULL,
-    dipindah_pada timestamp with time zone DEFAULT now() NOT NULL,
-    dibatalkan_pada timestamp with time zone
-);
-
-
---
--- Name: cadangan_kontrol_risiko_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.cadangan_kontrol_risiko_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: cadangan_kontrol_risiko_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.cadangan_kontrol_risiko_id_seq OWNED BY public.cadangan_kontrol_risiko.id;
-
-
---
 -- Name: data_fmea; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3555,6 +3662,80 @@ CREATE TABLE public.supervisi_hasil (
 
 
 --
+-- Name: supervisi_pmkp_butir; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.supervisi_pmkp_butir (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    urut integer DEFAULT 0 NOT NULL,
+    nomor text,
+    unsur text NOT NULL,
+    label_keterangan text,
+    kode_data text,
+    aktif boolean DEFAULT true NOT NULL,
+    diperbarui_pada timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT supervisi_pmkp_butir_kode_data_check CHECK ((kode_data = ANY (ARRAY['profil'::text, 'pic'::text, 'definisi'::text, 'formulir'::text, 'kesesuaian'::text, 'ketepatan'::text, 'validasi'::text]))),
+    CONSTRAINT supervisi_pmkp_butir_label_keterangan_check CHECK ((length(label_keterangan) <= 200)),
+    CONSTRAINT supervisi_pmkp_butir_nomor_check CHECK ((length(nomor) <= 10)),
+    CONSTRAINT supervisi_pmkp_butir_unsur_check CHECK (((length(btrim(unsur)) >= 1) AND (length(btrim(unsur)) <= 500)))
+);
+
+
+--
+-- Name: supervisi_pmkp_hasil; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.supervisi_pmkp_hasil (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    id_sesi uuid NOT NULL,
+    id_butir uuid,
+    urut integer NOT NULL,
+    nomor text,
+    unsur text NOT NULL,
+    label_keterangan text,
+    kode_data text,
+    hasil text,
+    keterangan text,
+    permasalahan text,
+    tindak_lanjut text,
+    diperbarui_pada timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT supervisi_pmkp_hasil_hasil_check CHECK ((hasil = ANY (ARRAY['ya'::text, 'tidak'::text]))),
+    CONSTRAINT supervisi_pmkp_hasil_keterangan_check CHECK ((length(keterangan) <= 2000)),
+    CONSTRAINT supervisi_pmkp_hasil_permasalahan_check CHECK ((length(permasalahan) <= 4000)),
+    CONSTRAINT supervisi_pmkp_hasil_tindak_lanjut_check CHECK ((length(tindak_lanjut) <= 4000))
+);
+
+
+--
+-- Name: supervisi_pmkp_sesi; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.supervisi_pmkp_sesi (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    unit_kerja text NOT NULL,
+    tanggal date DEFAULT CURRENT_DATE NOT NULL,
+    jam time without time zone,
+    petugas text NOT NULL,
+    pj_unit text,
+    catatan text,
+    status text DEFAULT 'draft'::text NOT NULL,
+    jml_butir integer DEFAULT 0 NOT NULL,
+    jml_ya integer DEFAULT 0 NOT NULL,
+    jml_tidak integer DEFAULT 0 NOT NULL,
+    kepatuhan numeric(5,2),
+    data_pendukung jsonb,
+    dibuat_oleh text,
+    dibuat_pada timestamp with time zone DEFAULT now() NOT NULL,
+    diperbarui_pada timestamp with time zone DEFAULT now() NOT NULL,
+    selesai_pada timestamp with time zone,
+    CONSTRAINT supervisi_pmkp_sesi_catatan_check CHECK ((length(catatan) <= 8000)),
+    CONSTRAINT supervisi_pmkp_sesi_petugas_check CHECK (((length(btrim(petugas)) >= 1) AND (length(btrim(petugas)) <= 300))),
+    CONSTRAINT supervisi_pmkp_sesi_pj_unit_check CHECK ((length(pj_unit) <= 300)),
+    CONSTRAINT supervisi_pmkp_sesi_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'selesai'::text])))
+);
+
+
+--
 -- Name: supervisi_sesi; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3631,57 +3812,6 @@ CREATE TABLE public.survei_budaya_staf (
 
 
 --
--- Name: users; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.users (
-    id bigint NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    username text,
-    password text NOT NULL,
-    nama_lengkap text NOT NULL,
-    role text NOT NULL,
-    unit_kerja text,
-    status text DEFAULT ''::text NOT NULL
-);
-
-
---
--- Name: TABLE users; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.users IS 'untuk keperluan login';
-
-
---
--- Name: COLUMN users.username; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.users.username IS '[SENSITIVE]';
-
-
---
--- Name: COLUMN users.password; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.users.password IS '[SENSITIVE]';
-
-
---
--- Name: users_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-ALTER TABLE public.users ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
-    SEQUENCE NAME public.users_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
-
---
 -- Name: validasi_sampel; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3750,13 +3880,6 @@ ALTER TABLE ONLY public.audit_log ALTER COLUMN id SET DEFAULT nextval('public.au
 
 
 --
--- Name: cadangan_kontrol_risiko id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.cadangan_kontrol_risiko ALTER COLUMN id SET DEFAULT nextval('public.cadangan_kontrol_risiko_id_seq'::regclass);
-
-
---
 -- Name: notifikasi_log id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -3777,14 +3900,6 @@ ALTER TABLE ONLY public.arsip_capaian_mutu
 
 ALTER TABLE ONLY public.audit_log
     ADD CONSTRAINT audit_log_pkey PRIMARY KEY (id);
-
-
---
--- Name: cadangan_kontrol_risiko cadangan_kontrol_risiko_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.cadangan_kontrol_risiko
-    ADD CONSTRAINT cadangan_kontrol_risiko_pkey PRIMARY KEY (id);
 
 
 --
@@ -4052,6 +4167,30 @@ ALTER TABLE ONLY public.supervisi_hasil
 
 
 --
+-- Name: supervisi_pmkp_butir supervisi_pmkp_butir_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.supervisi_pmkp_butir
+    ADD CONSTRAINT supervisi_pmkp_butir_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: supervisi_pmkp_hasil supervisi_pmkp_hasil_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.supervisi_pmkp_hasil
+    ADD CONSTRAINT supervisi_pmkp_hasil_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: supervisi_pmkp_sesi supervisi_pmkp_sesi_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.supervisi_pmkp_sesi
+    ADD CONSTRAINT supervisi_pmkp_sesi_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: supervisi_sesi supervisi_sesi_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4081,30 +4220,6 @@ ALTER TABLE ONLY public.survei_budaya_periode
 
 ALTER TABLE ONLY public.survei_budaya_staf
     ADD CONSTRAINT survei_budaya_staf_pkey PRIMARY KEY (id_periode, unit_kerja);
-
-
---
--- Name: users users_Password_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.users
-    ADD CONSTRAINT "users_Password_key" UNIQUE (password);
-
-
---
--- Name: users users_Username_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.users
-    ADD CONSTRAINT "users_Username_key" UNIQUE (username);
-
-
---
--- Name: users users_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.users
-    ADD CONSTRAINT users_pkey PRIMARY KEY (id);
 
 
 --
@@ -4363,6 +4478,41 @@ CREATE INDEX supervisi_hasil_tindakan_idx ON public.supervisi_hasil USING btree 
 
 
 --
+-- Name: supervisi_pmkp_butir_urut_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX supervisi_pmkp_butir_urut_idx ON public.supervisi_pmkp_butir USING btree (urut);
+
+
+--
+-- Name: supervisi_pmkp_hasil_butir_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX supervisi_pmkp_hasil_butir_idx ON public.supervisi_pmkp_hasil USING btree (id_butir);
+
+
+--
+-- Name: supervisi_pmkp_hasil_sesi_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX supervisi_pmkp_hasil_sesi_idx ON public.supervisi_pmkp_hasil USING btree (id_sesi, urut);
+
+
+--
+-- Name: supervisi_pmkp_sesi_tanggal_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX supervisi_pmkp_sesi_tanggal_idx ON public.supervisi_pmkp_sesi USING btree (tanggal DESC);
+
+
+--
+-- Name: supervisi_pmkp_sesi_unit_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX supervisi_pmkp_sesi_unit_idx ON public.supervisi_pmkp_sesi USING btree (unit_kerja, status);
+
+
+--
 -- Name: supervisi_sesi_tanggal_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4587,6 +4737,20 @@ CREATE TRIGGER audit_status_laporan_periodik AFTER UPDATE ON public.laporan_peri
 
 
 --
+-- Name: supervisi_pmkp_butir audit_supervisi_pmkp_butir; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER audit_supervisi_pmkp_butir AFTER INSERT OR DELETE OR UPDATE ON public.supervisi_pmkp_butir FOR EACH ROW EXECUTE FUNCTION public.audit_catat('id');
+
+
+--
+-- Name: supervisi_pmkp_sesi audit_supervisi_pmkp_sesi; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER audit_supervisi_pmkp_sesi AFTER INSERT OR DELETE OR UPDATE ON public.supervisi_pmkp_sesi FOR EACH ROW EXECUTE FUNCTION public.audit_catat('id');
+
+
+--
 -- Name: supervisi_sesi audit_supervisi_sesi; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -4759,6 +4923,27 @@ CREATE TRIGGER jaga_profil_risiko BEFORE INSERT ON public.profil_risiko_item FOR
 --
 
 CREATE TRIGGER jaga_supervisi_hasil BEFORE INSERT OR DELETE OR UPDATE ON public.supervisi_hasil FOR EACH ROW EXECUTE FUNCTION public.jaga_supervisi_hasil();
+
+
+--
+-- Name: supervisi_pmkp_butir jaga_supervisi_pmkp_butir; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER jaga_supervisi_pmkp_butir BEFORE INSERT OR UPDATE ON public.supervisi_pmkp_butir FOR EACH ROW EXECUTE FUNCTION public.jaga_supervisi_pmkp_butir();
+
+
+--
+-- Name: supervisi_pmkp_hasil jaga_supervisi_pmkp_hasil; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER jaga_supervisi_pmkp_hasil BEFORE INSERT OR DELETE OR UPDATE ON public.supervisi_pmkp_hasil FOR EACH ROW EXECUTE FUNCTION public.jaga_supervisi_pmkp_hasil();
+
+
+--
+-- Name: supervisi_pmkp_sesi jaga_supervisi_pmkp_sesi; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER jaga_supervisi_pmkp_sesi BEFORE INSERT OR DELETE OR UPDATE ON public.supervisi_pmkp_sesi FOR EACH ROW EXECUTE FUNCTION public.jaga_supervisi_pmkp_sesi();
 
 
 --
@@ -4942,6 +5127,22 @@ ALTER TABLE ONLY public.supervisi_hasil
 
 
 --
+-- Name: supervisi_pmkp_hasil supervisi_pmkp_hasil_id_butir_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.supervisi_pmkp_hasil
+    ADD CONSTRAINT supervisi_pmkp_hasil_id_butir_fkey FOREIGN KEY (id_butir) REFERENCES public.supervisi_pmkp_butir(id) ON DELETE SET NULL;
+
+
+--
+-- Name: supervisi_pmkp_hasil supervisi_pmkp_hasil_id_sesi_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.supervisi_pmkp_hasil
+    ADD CONSTRAINT supervisi_pmkp_hasil_id_sesi_fkey FOREIGN KEY (id_sesi) REFERENCES public.supervisi_pmkp_sesi(id) ON DELETE CASCADE;
+
+
+--
 -- Name: survei_budaya_laporan survei_budaya_laporan_id_periode_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5011,12 +5212,6 @@ CREATE POLICY audit_log_select_admin ON public.audit_log FOR SELECT TO authentic
 --
 
 ALTER TABLE public.batas_kiriman ENABLE ROW LEVEL SECURITY;
-
---
--- Name: cadangan_kontrol_risiko; Type: ROW SECURITY; Schema: public; Owner: -
---
-
-ALTER TABLE public.cadangan_kontrol_risiko ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: data_fmea; Type: ROW SECURITY; Schema: public; Owner: -
@@ -5547,6 +5742,68 @@ CREATE POLICY supervisi_hasil_tulis ON public.supervisi_hasil TO authenticated U
 
 
 --
+-- Name: supervisi_pmkp_butir; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.supervisi_pmkp_butir ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: supervisi_pmkp_butir supervisi_pmkp_butir_baca; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY supervisi_pmkp_butir_baca ON public.supervisi_pmkp_butir FOR SELECT TO authenticated USING (true);
+
+
+--
+-- Name: supervisi_pmkp_butir supervisi_pmkp_butir_tulis; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY supervisi_pmkp_butir_tulis ON public.supervisi_pmkp_butir TO authenticated USING (( SELECT public.mutu_is_admin() AS mutu_is_admin)) WITH CHECK (( SELECT public.mutu_is_admin() AS mutu_is_admin));
+
+
+--
+-- Name: supervisi_pmkp_hasil; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.supervisi_pmkp_hasil ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: supervisi_pmkp_hasil supervisi_pmkp_hasil_baca; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY supervisi_pmkp_hasil_baca ON public.supervisi_pmkp_hasil FOR SELECT TO authenticated USING ((( SELECT public.mutu_is_admin() AS mutu_is_admin) OR (EXISTS ( SELECT 1
+   FROM public.supervisi_pmkp_sesi s
+  WHERE ((s.id = supervisi_pmkp_hasil.id_sesi) AND (s.status = 'selesai'::text) AND (s.unit_kerja = ( SELECT public.mutu_unit() AS mutu_unit)))))));
+
+
+--
+-- Name: supervisi_pmkp_hasil supervisi_pmkp_hasil_tulis; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY supervisi_pmkp_hasil_tulis ON public.supervisi_pmkp_hasil TO authenticated USING (( SELECT public.mutu_is_admin() AS mutu_is_admin)) WITH CHECK (( SELECT public.mutu_is_admin() AS mutu_is_admin));
+
+
+--
+-- Name: supervisi_pmkp_sesi; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.supervisi_pmkp_sesi ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: supervisi_pmkp_sesi supervisi_pmkp_sesi_baca; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY supervisi_pmkp_sesi_baca ON public.supervisi_pmkp_sesi FOR SELECT TO authenticated USING ((( SELECT public.mutu_is_admin() AS mutu_is_admin) OR ((status = 'selesai'::text) AND (unit_kerja = ( SELECT public.mutu_unit() AS mutu_unit)))));
+
+
+--
+-- Name: supervisi_pmkp_sesi supervisi_pmkp_sesi_tulis; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY supervisi_pmkp_sesi_tulis ON public.supervisi_pmkp_sesi TO authenticated USING (( SELECT public.mutu_is_admin() AS mutu_is_admin)) WITH CHECK (( SELECT public.mutu_is_admin() AS mutu_is_admin));
+
+
+--
 -- Name: supervisi_sesi; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -5627,12 +5884,6 @@ CREATE POLICY umpan_balik_admin ON public.laporan_umpan_balik_unit TO authentica
 
 CREATE POLICY umpan_balik_unit_baca ON public.laporan_umpan_balik_unit FOR SELECT TO authenticated USING (((unit_kerja = ( SELECT public.mutu_unit() AS mutu_unit)) AND public.laporan_sudah_disetujui(id_laporan)));
 
-
---
--- Name: users; Type: ROW SECURITY; Schema: public; Owner: -
---
-
-ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: validasi_sampel; Type: ROW SECURITY; Schema: public; Owner: -
@@ -5769,6 +6020,15 @@ GRANT ALL ON FUNCTION public.audit_catat() TO service_role;
 REVOKE ALL ON FUNCTION public.buat_sesi_supervisi(p_unit text, p_tanggal date, p_jam time without time zone, p_pelaksana text, p_pendamping text, p_id_risiko text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.buat_sesi_supervisi(p_unit text, p_tanggal date, p_jam time without time zone, p_pelaksana text, p_pendamping text, p_id_risiko text[]) TO authenticated;
 GRANT ALL ON FUNCTION public.buat_sesi_supervisi(p_unit text, p_tanggal date, p_jam time without time zone, p_pelaksana text, p_pendamping text, p_id_risiko text[]) TO service_role;
+
+
+--
+-- Name: FUNCTION buat_sesi_supervisi_pmkp(p_unit text, p_tanggal date, p_jam time without time zone, p_petugas text, p_pj_unit text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.buat_sesi_supervisi_pmkp(p_unit text, p_tanggal date, p_jam time without time zone, p_petugas text, p_pj_unit text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.buat_sesi_supervisi_pmkp(p_unit text, p_tanggal date, p_jam time without time zone, p_petugas text, p_pj_unit text) TO authenticated;
+GRANT ALL ON FUNCTION public.buat_sesi_supervisi_pmkp(p_unit text, p_tanggal date, p_jam time without time zone, p_petugas text, p_pj_unit text) TO service_role;
 
 
 --
@@ -6040,6 +6300,33 @@ GRANT ALL ON FUNCTION public.jaga_profil_risiko() TO service_role;
 GRANT ALL ON FUNCTION public.jaga_supervisi_hasil() TO anon;
 GRANT ALL ON FUNCTION public.jaga_supervisi_hasil() TO authenticated;
 GRANT ALL ON FUNCTION public.jaga_supervisi_hasil() TO service_role;
+
+
+--
+-- Name: FUNCTION jaga_supervisi_pmkp_butir(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.jaga_supervisi_pmkp_butir() TO anon;
+GRANT ALL ON FUNCTION public.jaga_supervisi_pmkp_butir() TO authenticated;
+GRANT ALL ON FUNCTION public.jaga_supervisi_pmkp_butir() TO service_role;
+
+
+--
+-- Name: FUNCTION jaga_supervisi_pmkp_hasil(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.jaga_supervisi_pmkp_hasil() TO anon;
+GRANT ALL ON FUNCTION public.jaga_supervisi_pmkp_hasil() TO authenticated;
+GRANT ALL ON FUNCTION public.jaga_supervisi_pmkp_hasil() TO service_role;
+
+
+--
+-- Name: FUNCTION jaga_supervisi_pmkp_sesi(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.jaga_supervisi_pmkp_sesi() TO anon;
+GRANT ALL ON FUNCTION public.jaga_supervisi_pmkp_sesi() TO authenticated;
+GRANT ALL ON FUNCTION public.jaga_supervisi_pmkp_sesi() TO service_role;
 
 
 --
@@ -6546,22 +6833,6 @@ GRANT ALL ON TABLE public.batas_kiriman TO service_role;
 
 
 --
--- Name: TABLE cadangan_kontrol_risiko; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.cadangan_kontrol_risiko TO service_role;
-
-
---
--- Name: SEQUENCE cadangan_kontrol_risiko_id_seq; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON SEQUENCE public.cadangan_kontrol_risiko_id_seq TO anon;
-GRANT ALL ON SEQUENCE public.cadangan_kontrol_risiko_id_seq TO authenticated;
-GRANT ALL ON SEQUENCE public.cadangan_kontrol_risiko_id_seq TO service_role;
-
-
---
 -- Name: TABLE data_fmea; Type: ACL; Schema: public; Owner: -
 --
 
@@ -6816,6 +7087,30 @@ GRANT ALL ON TABLE public.supervisi_hasil TO service_role;
 
 
 --
+-- Name: TABLE supervisi_pmkp_butir; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.supervisi_pmkp_butir TO authenticated;
+GRANT ALL ON TABLE public.supervisi_pmkp_butir TO service_role;
+
+
+--
+-- Name: TABLE supervisi_pmkp_hasil; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.supervisi_pmkp_hasil TO authenticated;
+GRANT ALL ON TABLE public.supervisi_pmkp_hasil TO service_role;
+
+
+--
+-- Name: TABLE supervisi_pmkp_sesi; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.supervisi_pmkp_sesi TO authenticated;
+GRANT ALL ON TABLE public.supervisi_pmkp_sesi TO service_role;
+
+
+--
 -- Name: TABLE supervisi_sesi; Type: ACL; Schema: public; Owner: -
 --
 
@@ -6845,24 +7140,6 @@ GRANT ALL ON TABLE public.survei_budaya_periode TO service_role;
 
 GRANT ALL ON TABLE public.survei_budaya_staf TO authenticated;
 GRANT ALL ON TABLE public.survei_budaya_staf TO service_role;
-
-
---
--- Name: TABLE users; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.users TO anon;
-GRANT ALL ON TABLE public.users TO authenticated;
-GRANT ALL ON TABLE public.users TO service_role;
-
-
---
--- Name: SEQUENCE users_id_seq; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON SEQUENCE public.users_id_seq TO anon;
-GRANT ALL ON SEQUENCE public.users_id_seq TO authenticated;
-GRANT ALL ON SEQUENCE public.users_id_seq TO service_role;
 
 
 --
