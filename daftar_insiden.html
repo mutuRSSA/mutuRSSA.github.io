@@ -228,7 +228,8 @@
 
                             <div id="wadahFotoKPC" class="d-none mt-3 text-center">
                                 <label class="text-muted fw-bold d-block mb-2"><i class="fas fa-camera text-warning me-1"></i> Bukti Lampiran (KPC):</label>
-                                <img src="" id="dtl_foto" class="img-fluid rounded shadow-sm border" style="max-height: 300px;">
+                                <img src="" id="dtl_foto" class="img-fluid rounded shadow-sm border" style="max-height: 300px;" alt="Foto bukti KPC">
+                                <div id="catatan_foto" class="small text-muted d-none">Pratinjau tidak dapat dimuat. Foto disimpan di Google Drive dan hanya terbuka untuk akun Google yang diberi akses folder foto KPC — klik tombol di bawah (login dengan akun tersebut).</div>
                                 <br><a href="#" id="link_foto" target="_blank" class="btn btn-sm btn-outline-primary mt-2 d-print-none"><i class="fas fa-external-link-alt me-1"></i> Buka Foto Ukuran Penuh</a>
                             </div>
                         </div>
@@ -682,8 +683,16 @@
                 // Hanya tautan http(s) yang ditampilkan (isian datang dari formulir publik)
                 if(spesifik.foto_bukti && /^https?:\/\//i.test(String(spesifik.foto_bukti).trim())) {
                     wadahFoto.classList.remove('d-none');
-                    document.getElementById('dtl_foto').src = spesifik.foto_bukti;
-                    document.getElementById('link_foto').href = spesifik.foto_bukti;
+                    // Tautan Drive (".../file/d/<id>/view") adalah halaman penampil, bukan gambar:
+                    // pratinjau memakai alamat thumbnail Drive. Foto tidak publik -> hanya tampil bila
+                    // browser login ke akun Google yang punya akses folder.
+                    const urlFoto = String(spesifik.foto_bukti).trim();
+                    const idDrive = (/\/file\/d\/([\w-]{20,})/.exec(urlFoto) || /[?&]id=([\w-]{20,})/.exec(urlFoto) || [])[1];
+                    const imgFoto = document.getElementById('dtl_foto'), catFoto = document.getElementById('catatan_foto');
+                    imgFoto.classList.remove('d-none'); catFoto.classList.add('d-none');
+                    imgFoto.onerror = () => { imgFoto.classList.add('d-none'); catFoto.classList.remove('d-none'); };
+                    imgFoto.src = idDrive ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(idDrive)}&sz=w1000` : urlFoto;
+                    document.getElementById('link_foto').href = urlFoto;
                 } else {
                     wadahFoto.classList.add('d-none');
                 }
