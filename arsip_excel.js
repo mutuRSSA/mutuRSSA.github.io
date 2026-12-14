@@ -116,22 +116,7 @@ const axTimeout = e => e && (e.code === '57014' || /statement timeout/i.test(e.m
  * Dipakai arsip Excel dan Tutup Tahun.
  */
 async function hitungCapaianTahunan(tahun, log = () => {}) {
-    const hasil = [];
-    const panggil = (bulan, unit) => ambilSemuaBaris(() => supabaseClient.rpc('hitung_capaian_mutu', { p_tahun: tahun, p_bulan: [bulan], ...(unit ? { p_unit: unit } : {}) })
-        .order('id_indikator').order('unit_kerja').order('bulan'));
-    for (let b = 1; b <= 12; b++) {
-        try {
-            hasil.push(...await panggil(b));
-        } catch (e) {
-            if (!axTimeout(e)) throw e;
-            log(`   ${AX_BULAN[b - 1]}: data besar, dihitung per unit...`);
-            // unit yang benar-benar punya data di bulan ini (kolom kecil, ringan)
-            const unitBulan = await ambilSemuaBaris(() => supabaseClient.from('data_mutu_harian').select('unit_kerja, id').eq('tahun', tahun).eq('bulan', b).order('id'));
-            const daftarUnit = [...new Set(unitBulan.map(x => x.unit_kerja).filter(Boolean))];
-            for (const u of daftarUnit) hasil.push(...await panggil(b, u));
-        }
-    }
-    return hasil;
+    return hitungCapaianMutu(tahun, null, { log: m => log('   ' + m) });   // config.js
 }
 
 function axPecahKronologi(t) {
@@ -236,6 +221,25 @@ async function unduhArsipTahunExcel(tahun, opsi = {}) {
         const rev = (await axAmbil('risiko_review', 'tanggal')).filter(t => id.has(t.id_risiko));
         tambah('Review Risiko', axSheetDariObjek(rev.map((t, i) => ({ 'No': i + 1, ...axRatakan(t, {}, ['dibuat_oleh']) }))), rev.length);
         log(`   ${rows.length} risiko, ${tind.length} tindakan, ${rev.length} review.`);
+    });
+
+    // ---------------- Profil risiko RS & Ceklis Supervisi Risiko ----------------
+    await aman('Profil risiko', async () => {
+        const item = await axAmbil('profil_risiko_item', 'id', q => q.eq('tahun', tahun));
+        tambah('Profil Risiko RS', axSheetDariObjek(item.map((r, i) => ({ 'No': i + 1, ...axRatakan(r) }))), item.length);
+        const sk = await axAmbil('profil_risiko_sk', 'tahun', q => q.eq('tahun', tahun));
+        if (sk.length) tambah('SK Profil Risiko', axSheetDariObjek(sk.map((r, i) => ({ 'No': i + 1, ...axRatakan(r) }))), sk.length);
+    });
+    await aman('Supervisi risiko', async () => {
+        log('Arsip Excel: membaca ceklis supervisi risiko...');
+        const sesi = await axAmbil('supervisi_sesi', 'id', q => q.gte('tanggal', `${tahun}-01-01`).lte('tanggal', `${tahun}-12-31`));
+        tambah('Supervisi Risiko', axSheetDariObjek(sesi.map((r, i) => ({ 'No': i + 1, ...axRatakan(r) }))), sesi.length, 'Sesi supervisi (draf & selesai)');
+        const idSesi = new Set(sesi.map(r => r.id));
+        const hasil = idSesi.size ? (await axAmbil('supervisi_hasil', 'id')).filter(h => idSesi.has(h.id_sesi)) : [];
+        const unitSesi = new Map(sesi.map(r => [r.id, r.unit_kerja]));
+        tambah('Hasil Supervisi', axSheetDariObjek(hasil.sort((x, y) => String(x.id_sesi).localeCompare(String(y.id_sesi)) || x.urut - y.urut)
+            .map((h, i) => ({ 'No': i + 1, 'Unit kerja': unitSesi.get(h.id_sesi) || '', ...axRatakan(h) }))), hasil.length, 'Penilaian per langkah mitigasi');
+        log(`   ${sesi.length} sesi supervisi, ${hasil.length} langkah dinilai.`);
     });
 
     // ---------------- PDSA ----------------

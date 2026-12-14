@@ -290,11 +290,12 @@
 
     <!-- LIBRARY SUPABASE & DATATABLES -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="config.js?v=20261007"></script>
+    <script src="config.js?v=20261214"></script>
+    <script src="risiko_skala.js?v=20261214"></script>
     <script src="auth.js?v=20261005b"></script>
-    <script src="components.js?v=20261214"></script>
+    <script src="components.js?v=20261214b"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@9.6.1/dist/index.iife.js"></script>
-    <script src="laporan_docx.js?v=20261001"></script>
+    <script src="laporan_docx.js?v=20261214"></script>
     <script src="laporan_insiden_kemenkes.js?v=20261212"></script>
 
     <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
@@ -324,12 +325,10 @@
         const STATUS_TL = { rencana: ['bg-secondary', 'Rencana'], berjalan: ['bg-primary', 'Berjalan'], selesai: ['bg-success', 'Selesai'], batal: ['bg-dark', 'Batal'] };
         const statusIkp = r => STATUS_IKP[r.status_investigasi] ? r.status_investigasi : 'Baru';
         // Kuning/Merah (selain KPC) & Sentinel wajib RCA (sama dengan aturan database)
-        const wajibRCA = r => r.jenis_insiden === 'Sentinel' || (r.jenis_insiden !== 'KPC' && (r.grading_risiko === 'Merah' || r.grading_risiko === 'Kuning'));
+        const wajibRCA = r => insidenWajibRCA(r.jenis_insiden, r.grading_risiko);   // risiko_skala.js
         const jenisInv = r => r.jenis_investigasi || (r.investigasi_komite ? (r.investigasi_komite.masalah_cmp !== undefined ? 'rca' : 'sederhana') : (wajibRCA(r) ? 'rca' : 'sederhana'));
-        // Matriks grading KKP-RS (sama dengan mutu_grading_insiden di database)
-        const MATRIKS_IKP = { 1: ['Biru', 'Biru', 'Biru', 'Hijau', 'Hijau'], 2: ['Biru', 'Biru', 'Hijau', 'Hijau', 'Hijau'], 3: ['Hijau', 'Hijau', 'Kuning', 'Kuning', 'Kuning'],
-                              4: ['Kuning', 'Kuning', 'Merah', 'Merah', 'Merah'], 5: ['Merah', 'Merah', 'Merah', 'Merah', 'Merah'] };
-        const gradingIkp = (jenis, d, p) => jenis === 'Sentinel' ? 'Merah' : (MATRIKS_IKP[d] && p >= 1 && p <= 5 ? MATRIKS_IKP[d][p - 1] : null);
+        // Matriks grading KKP-RS: risiko_skala.js (sama dengan mutu_grading_insiden di database)
+        const gradingIkp = (jenis, d, p) => gradingInsiden(jenis, d, p);
         const LABEL_DAMPAK = ['Tidak signifikan (tidak ada cedera)', 'Minor (cedera ringan)', 'Moderat (cedera sedang, perpanjangan rawat)', 'Mayor (cedera berat / cacat)', 'Katastropik (kematian)'];
         const LABEL_PROB = ['Sangat jarang (> 5 tahun sekali)', 'Jarang (2–5 tahun sekali)', 'Mungkin (1–2 tahun sekali)', 'Sering (beberapa kali / tahun)', 'Sangat sering (tiap minggu / bulan)'];
         const GRADING_INFO = { Merah: ['bg-danger', 'Ekstrem (Merah)'], Kuning: ['bg-warning text-dark', 'Tinggi (Kuning)'], Hijau: ['bg-success', 'Sedang (Hijau)'], Biru: ['bg-info text-dark', 'Rendah (Biru)'] };

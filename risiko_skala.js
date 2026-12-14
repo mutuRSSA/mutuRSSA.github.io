@@ -54,6 +54,18 @@ function risikoBadge(tingkat, skor) {
     return `<span class="badge" style="background:${t.bg};color:${t.fg}">${tingkat}${skor ? ' · ' + skor : ''}</span>`;
 }
 
+// Grading insiden IKP/KPC: warna dari matriks yang sama (Ekstrem=Merah, Tinggi=Kuning,
+// Moderat=Hijau, Rendah=Biru); Sentinel selalu Merah. Sama dengan mutu_grading_insiden().
+function gradingInsiden(jenis, dampak, prob) {
+    if (jenis === 'Sentinel') return 'Merah';
+    const t = risikoTingkat(dampak, prob);
+    return t ? RISIKO_TINGKAT[t].warna : null;
+}
+// Wajib RCA: Sentinel, atau Kuning/Merah selain KPC. Sama dengan mutu_wajib_rca() di database.
+function insidenWajibRCA(jenis, grading) {
+    return jenis === 'Sentinel' || (jenis !== 'KPC' && (grading === 'Merah' || grading === 'Kuning'));
+}
+
 const RISIKO_STATUS = {
     draft:    { label: 'Draf', kelas: 'bg-secondary' },
     diajukan: { label: 'Menunggu verifikasi', kelas: 'bg-info text-dark' },
@@ -77,7 +89,7 @@ function risikoHariIni() {
 }
 const risikoJatuhTempo = r => r.status === 'aktif' && r.review_berikutnya && r.review_berikutnya <= risikoHariIni();
 
-if (typeof module !== 'undefined') module.exports = { RISIKO_MATRIKS, risikoTingkat, RISIKO_TINGKAT, RISIKO_DAMPAK, RISIKO_PROB, RISIKO_KATEGORI };
+if (typeof module !== 'undefined') module.exports = { RISIKO_MATRIKS, risikoTingkat, gradingInsiden, insidenWajibRCA, RISIKO_TINGKAT, RISIKO_DAMPAK, RISIKO_PROB, RISIKO_KATEGORI };
 
 // ---------- Urut tabel lewat klik judul kolom (Risk Register, Profil Risiko RS) ----------
 // Isian kosong selalu di bawah. Urutan bawaan dipakai sebagai pemecah seri (sort stabil).

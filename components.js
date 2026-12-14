@@ -67,6 +67,9 @@ function loadNavigation() {
         unit = userData.unit;
         allowedPages = userData.allowed_pages || [];
     }
+    // Admin = role_permissions.is_admin (diisi auth.js). Cadangan untuk sesi lama tanpa is_admin.
+    const isAdmin = !!userData && (userData.is_admin === true ||
+        (userData.is_admin === undefined && allowedPages.includes("manajemen_akun.html")));
 
     const page = window.location.pathname.split("/").pop(); 
 
@@ -93,7 +96,7 @@ function loadNavigation() {
         if (allowedPages.includes("laporan_mutu.html")) htmlSubMenuMutu += `<a href="laporan_mutu.html" class="list-group-item list-group-item-action py-2 ps-5 sidebar-link border-0" id="menu-laporan-mutu" style="font-size: 0.95rem;"><i class="fas fa-chart-pie me-2"></i> Dasbor Capaian Mutu</a>`;
         if (allowedPages.includes("form_pdsa.html")) htmlSubMenuMutu += `<a href="form_pdsa.html" class="list-group-item list-group-item-action py-2 ps-5 sidebar-link border-0" id="menu-form-pdsa" style="font-size: 0.95rem;"><i class="fas fa-clipboard-list me-2"></i> Ruang Kerja PDSA</a>`;
         // Unit memantau & melanjutkan PDSA-nya sendiri (Komite memakai menu di Panel Komite Mutu)
-        if (allowedPages.includes("daftar_pdsa.html") && !allowedPages.includes("manajemen_akun.html")) htmlSubMenuMutu += `<a href="daftar_pdsa.html" class="list-group-item list-group-item-action py-2 ps-5 sidebar-link border-0" id="menu-daftar-pdsa-unit" style="font-size: 0.95rem;"><i class="fas fa-tasks me-2"></i> Pemantauan PDSA Unit</a>`;
+        if (allowedPages.includes("daftar_pdsa.html") && !isAdmin) htmlSubMenuMutu += `<a href="daftar_pdsa.html" class="list-group-item list-group-item-action py-2 ps-5 sidebar-link border-0" id="menu-daftar-pdsa-unit" style="font-size: 0.95rem;"><i class="fas fa-tasks me-2"></i> Pemantauan PDSA Unit</a>`;
     }
 
     let menuMutu = isLoggedIn && htmlSubMenuMutu !== ''
@@ -138,46 +141,57 @@ function loadNavigation() {
            </a>`;
 
     // 4. MENU PANEL KOMITE MUTU (EKSEKUTIF / ADMIN)
+    // Tiap tautan hanya tampil bila halamannya ada di allowed_pages role (sama dengan
+    // pemeriksaan di auth.js), jadi tidak ada tautan yang berujung "Akses Ditolak".
+    // Status admin mengikuti role_permissions.is_admin (sama dengan RLS database).
+    const tautanAdmin = (url, id, ikon, label, warna, ekstra = '') => allowedPages.includes(url)
+        ? `<a href="${url}" class="list-group-item list-group-item-action py-2 ps-5 admin-link ${warna} border-0 ${ekstra}" id="${id}" style="font-size: 0.95rem;"><i class="fas ${ikon} me-2"></i> ${label}</a>`
+        : '';
+    const isiSetup = [
+        tautanAdmin('manajemen_akun.html', 'menu-manajemen-akun', 'fa-users-cog', 'Manajemen Akun', 'text-primary'),
+        tautanAdmin('super_admin_panel.html', 'menu-super-admin', 'fa-hospital', 'Pengaturan Unit', 'text-primary', 'mt-1'),
+        tautanAdmin('pengaturan_institusi.html', 'menu-institusi', 'fa-landmark', 'Pengaturan Institusi', 'text-primary', 'mt-1'),
+        tautanAdmin('form_builder.html', 'menu-form-builder', 'fa-cubes', 'Form Builder', 'text-primary', 'mt-1'),
+        tautanAdmin('database_admin.html', 'menu-database-admin', 'fa-server', 'Backup &amp; Database', 'text-primary', 'mt-1'),
+        tautanAdmin('audit_log.html', 'menu-audit-log', 'fa-history', 'Log Audit', 'text-primary', 'mt-1'),
+        tautanAdmin('impor_data_lama.html', 'menu-impor-data', 'fa-file-import', 'Impor Data Lama', 'text-primary', 'mt-1'),
+        tautanAdmin('konversi_rumus.html', 'menu-konversi-rumus', 'fa-square-root-alt', 'Konversi Rumus Lama', 'text-primary', 'mt-1')
+    ].join('');
+    const isiKomite = [
+        tautanAdmin('validasi_mutu.html', 'menu-validasi', 'fa-check-double', 'Validasi Data Mutu', 'text-danger'),
+        isAdmin ? tautanAdmin('daftar_pdsa.html', 'menu-daftar-pdsa', 'fa-tasks', 'Pemantauan PDSA', 'text-danger') : '',
+        tautanAdmin('daftar_insiden.html', 'menu-daftar-ikp', 'fa-table', 'Daftar Insiden (IKP)', 'text-danger', 'mt-1'),
+        tautanAdmin('dasbor_budaya.html', 'menu-dasbor-budaya', 'fa-spider', 'Analitik Budaya', 'text-danger', 'mt-1'),
+        tautanAdmin('dasbor_risiko.html', 'menu-dasbor-risiko', 'fa-broadcast-tower', 'Dasbor &amp; Verifikasi Risiko', 'text-danger', 'mt-1'),
+        tautanAdmin('profil_risiko_rs.html', 'menu-profil-risiko', 'fa-crown', 'Profil Risiko RS', 'text-danger'),
+        tautanAdmin('ceklis_supervisi.html', 'menu-ceklis-supervisi', 'fa-clipboard-list', 'Ceklis Supervisi Risiko', 'text-danger'),
+        tautanAdmin('daftar_fmea.html', 'menu-daftar-fmea', 'fa-project-diagram', 'Arsip Proyek FMEA', 'text-danger')
+    ].join('');
+    const tautanLaporanTerintegrasi = allowedPages.includes('laporan_komprehensif.html')
+        ? `<a href="laporan_komprehensif.html" class="list-group-item list-group-item-action py-3 text-white fw-bold shadow-sm" id="menu-laporan-komprehensif" style="background: linear-gradient(135deg, #6f42c1 0%, #4e2a84 100%); border-radius: 8px; margin: 0 15px 10px 15px; border: none;">
+                <i class="fas fa-file-signature me-2"></i> Laporan Terintegrasi (AI)
+            </a>`
+        : '';
+
     let menuRahasiaKomite = '';
-    if (isLoggedIn && allowedPages.includes("manajemen_akun.html")) {
+    if (isLoggedIn && (isiSetup || isiKomite || tautanLaporanTerintegrasi)) {
         menuRahasiaKomite = `
             <div class="mt-4 mb-2 px-3 text-uppercase text-muted fw-bold" style="font-size: 0.75rem; letter-spacing: 1px;">Manajemen Eksekutif</div>
-            
-            <a href="laporan_komprehensif.html" class="list-group-item list-group-item-action py-3 text-white fw-bold shadow-sm" id="menu-laporan-komprehensif" style="background: linear-gradient(135deg, #6f42c1 0%, #4e2a84 100%); border-radius: 8px; margin: 0 15px 10px 15px; border: none;">
-                <i class="fas fa-file-signature me-2"></i> Laporan Terintegrasi (AI)
-            </a>
-
+            ${tautanLaporanTerintegrasi}
+            ${isiSetup ? `
             <a class="list-group-item list-group-item-action py-3 sidebar-link text-primary fw-bold" data-bs-toggle="collapse" href="#collapseSystem" role="button" aria-expanded="false">
                 <i class="fas fa-cogs me-3"></i> Setup Sistem <i class="fas fa-chevron-down float-end mt-1" style="font-size: 0.8rem;"></i>
             </a>
             <div class="collapse" id="collapseSystem">
-                <div class="list-group list-group-flush" style="background-color: #fdfdfd;">
-                    <a href="manajemen_akun.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-primary border-0" id="menu-manajemen-akun" style="font-size: 0.95rem;"><i class="fas fa-users-cog me-2"></i> Manajemen Akun</a>
-                    <a href="super_admin_panel.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-primary border-0 mt-1" id="menu-super-admin" style="font-size: 0.95rem;"><i class="fas fa-hospital me-2"></i> Pengaturan Unit</a>
-                    <a href="pengaturan_institusi.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-primary border-0 mt-1" id="menu-institusi" style="font-size: 0.95rem;"><i class="fas fa-landmark me-2"></i> Pengaturan Institusi</a>
-                    <a href="form_builder.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-primary border-0 mt-1" id="menu-form-builder" style="font-size: 0.95rem;"><i class="fas fa-cubes me-2"></i> Form Builder</a>
-                    <a href="database_admin.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-primary border-0 mt-1" style="font-size: 0.95rem;"><i class="fas fa-server me-2"></i> Backup & Database</a>
-                    ${allowedPages.includes("audit_log.html") ? `<a href="audit_log.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-primary border-0 mt-1" id="menu-audit-log" style="font-size: 0.95rem;"><i class="fas fa-history me-2"></i> Log Audit</a>` : ''}
-                    ${allowedPages.includes("impor_data_lama.html") ? `<a href="impor_data_lama.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-primary border-0 mt-1" id="menu-impor-data" style="font-size: 0.95rem;"><i class="fas fa-file-import me-2"></i> Impor Data Lama</a>` : ''}
-                    ${allowedPages.includes("konversi_rumus.html") ? `<a href="konversi_rumus.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-primary border-0 mt-1" id="menu-konversi-rumus" style="font-size: 0.95rem;"><i class="fas fa-square-root-alt me-2"></i> Konversi Rumus Lama</a>` : ''}
-                </div>
-            </div>
-
+                <div class="list-group list-group-flush" style="background-color: #fdfdfd;">${isiSetup}</div>
+            </div>` : ''}
+            ${isiKomite ? `
             <a class="list-group-item list-group-item-action py-3 sidebar-link text-danger fw-bold" data-bs-toggle="collapse" href="#collapseAdmin" role="button" aria-expanded="false">
                 <i class="fas fa-user-tie me-3"></i> Panel Komite Mutu <i class="fas fa-chevron-down float-end mt-1" style="font-size: 0.8rem;"></i>
             </a>
             <div class="collapse" id="collapseAdmin">
-                <div class="list-group list-group-flush" style="background-color: #fdfdfd;">
-                    <a href="validasi_mutu.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-danger border-0" id="menu-validasi" style="font-size: 0.95rem;"><i class="fas fa-check-double me-2"></i> Validasi Data Mutu</a>
-                    <a href="daftar_pdsa.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-danger border-0" id="menu-daftar-pdsa" style="font-size: 0.95rem;"><i class="fas fa-tasks me-2"></i> Pemantauan PDSA</a>
-                    <a href="daftar_insiden.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-danger border-0 mt-1" id="menu-daftar-ikp" style="font-size: 0.95rem;"><i class="fas fa-table me-2"></i> Daftar Insiden (IKP)</a>
-                    <a href="dasbor_budaya.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-danger border-0 mt-1" id="menu-dasbor-budaya" style="font-size: 0.95rem;"><i class="fas fa-spider me-2"></i> Analitik Budaya</a>
-                    <a href="dasbor_risiko.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-danger border-0 mt-1" id="menu-dasbor-risiko" style="font-size: 0.95rem;"><i class="fas fa-broadcast-tower me-2"></i> Supervisi Risiko RS</a>
-                    <a href="profil_risiko_rs.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-danger border-0" id="menu-profil-risiko" style="font-size: 0.95rem;"><i class="fas fa-crown me-2"></i> Profil Risiko RS</a>
-                    ${allowedPages.includes("ceklis_supervisi.html") ? `<a href="ceklis_supervisi.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-danger border-0" id="menu-ceklis-supervisi" style="font-size: 0.95rem;"><i class="fas fa-clipboard-list me-2"></i> Ceklis Supervisi Risiko</a>` : ''}
-                    <a href="daftar_fmea.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-danger border-0" id="menu-daftar-fmea" style="font-size: 0.95rem;"><i class="fas fa-project-diagram me-2"></i> Arsip Proyek FMEA</a>
-                </div>
-            </div>
+                <div class="list-group list-group-flush" style="background-color: #fdfdfd;">${isiKomite}</div>
+            </div>` : ''}
         `;
     }
 
@@ -292,4 +306,12 @@ window.logoutSystem = function() {
     }
 };
 
-document.addEventListener("DOMContentLoaded", loadNavigation);
+document.addEventListener("DOMContentLoaded", () => {
+    loadNavigation();
+    // Menu pertama dibangun dari salinan sesi di browser; setelah auth.js mengambil profil &
+    // hak akses terbaru dari database, bangun ulang bila ada yang berubah.
+    const sebelum = localStorage.getItem("sessionMutu");
+    if (window.gerbangSiap) window.gerbangSiap.then(() => {
+        if (localStorage.getItem("sessionMutu") !== sebelum) loadNavigation();
+    });
+});

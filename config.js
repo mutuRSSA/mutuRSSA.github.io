@@ -90,6 +90,44 @@ async function ambilSemua(buatQuery, ukuranHalaman = 1000) {
     catch (error) { return { data: null, error }; }
 }
 
+// 5b. CAPAIAN MUTU DARI MESIN RUMUS DATABASE (aman untuk periode panjang)
+// Satu panggilan hitung_capaian_mutu untuk banyak bulan bisa melewati batas waktu
+// query Supabase (kode 57014, ±8 detik) — mis. laporan semester/tahunan. Di sini
+// dihitung PER BULAN (2 bulan bersamaan); bila satu bulan masih terlalu berat,
+// bulan itu dipecah lagi PER UNIT. Hasil identik dengan satu panggilan besar.
+//   const rows = await hitungCapaianMutu(2026, [1,2,3], { log: m => console.log(m) });
+//   bulan kosong/null = Januari–Desember; opsi.unit = satu unit saja.
+const capaianTimeout = e => !!e && (e.code === '57014' || /statement timeout/i.test(e.message || ''));
+const NAMA_BULAN_CAPAIAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+async function hitungCapaianMutu(tahun, bulan = null, opsi = {}) {
+    const log = opsi.log || (() => {});
+    const daftar = [...new Set((bulan && bulan.length ? bulan : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).map(Number))].sort((a, b) => a - b);
+    const panggil = (b, unit) => ambilSemuaBaris(() => supabaseClient.rpc('hitung_capaian_mutu', { p_tahun: tahun, p_bulan: [b], ...(unit ? { p_unit: unit } : {}) })
+        .order('id_indikator').order('unit_kerja').order('bulan'));
+    const satuBulan = async b => {
+        try { return await panggil(b, opsi.unit); }
+        catch (e) {
+            if (!capaianTimeout(e) || opsi.unit) throw e;
+            log(`${NAMA_BULAN_CAPAIAN[b - 1]} ${tahun}: data besar, dihitung per unit...`);
+            const baris = await ambilSemuaBaris(() => supabaseClient.from('data_mutu_harian').select('id, unit_kerja').eq('tahun', tahun).eq('bulan', b).order('id'));
+            const hasil = [];
+            for (const u of [...new Set(baris.map(x => x.unit_kerja).filter(Boolean))]) {
+                try { hasil.push(...await panggil(b, u)); }
+                catch (e2) {
+                    if (capaianTimeout(e2)) throw new Error(`Perhitungan capaian ${NAMA_BULAN_CAPAIAN[b - 1]} ${tahun} unit "${u}" melewati batas waktu database. Coba lagi beberapa saat lagi.`);
+                    throw e2;
+                }
+            }
+            return hasil;
+        }
+    };
+    const perBulan = new Array(daftar.length);
+    let berikut = 0;
+    const pekerja = async () => { while (berikut < daftar.length) { const i = berikut++; perBulan[i] = await satuBulan(daftar[i]); } };
+    await Promise.all(Array.from({ length: Math.min(2, daftar.length) }, pekerja));
+    return perBulan.flat();
+}
+
 // 6. PENGAMAN XSS
 // Semua teks dari database/pengguna yang dimasukkan ke HTML (innerHTML,
 // template string, Swal html) WAJIB lewat esc(). Tanpa ini, isian seperti

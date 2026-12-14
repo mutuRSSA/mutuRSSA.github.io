@@ -122,16 +122,16 @@
 
     <!-- LIBRARY SUPABASE & CHART.JS -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="config.js?v=20261007"></script>
+    <script src="config.js?v=20261214"></script>
     <script src="engine_mutu.js?v=20261009b"></script>
     <script src="auth.js?v=20261005b"></script>
-    <script src="components.js?v=20261214"></script>
+    <script src="components.js?v=20261214b"></script>
     <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@9.6.1/dist/index.iife.js"></script>
-    <script src="laporan_docx.js?v=20261002"></script>
+    <script src="laporan_docx.js?v=20261214"></script>
     <script src="laporan_mutu_docx.js?v=20261002"></script>
 
     <script>
@@ -305,7 +305,7 @@
 
                 // Capaian live dihitung DATABASE (hitung_capaian_mutu): hasilnya 1 baris
                 // per indikator x unit x bulan, bukan puluhan ribu baris data mentah.
-                dbDataHarian = await ambilSemuaBaris(() => supabaseClient.rpc('hitung_capaian_mutu', { p_tahun: selectedTahun, p_bulan: arrayAngkaBulan }).order('id_indikator').order('unit_kerja').order('bulan'));
+                dbDataHarian = await hitungCapaianMutu(selectedTahun, arrayAngkaBulan);   // per bulan: aman untuk semester/tahunan
             } catch (err) {
                 console.error("Gagal Tarik Hybrid Data", err);
                 return;

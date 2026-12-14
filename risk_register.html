@@ -123,6 +123,17 @@
                 </table>
             </div>
         </div>
+
+        <!-- HASIL SUPERVISI KOMITE (umpan balik Ceklis Supervisi Risiko untuk unit) -->
+        <div class="bg-white p-4 mb-4 card-custom d-print-none" id="kartuSupervisi">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                <div>
+                    <h5 class="fw-bold mb-1"><i class="fas fa-clipboard-check text-danger me-2"></i> Hasil Supervisi Komite</h5>
+                    <p class="text-muted small mb-0">Hasil supervisi rencana penanganan risiko yang sudah diselesaikan Komite Mutu. Langkah <b>Tidak Sesuai</b> beserta temuannya perlu ditindaklanjuti unit.</p>
+                </div>
+            </div>
+            <div id="isiSupervisi" class="small text-muted"><i class="fas fa-spinner fa-spin me-1"></i> Memuat...</div>
+        </div>
     </div>
 
     <!-- MODAL FORM IDENTIFIKASI / PENILAIAN -->
@@ -206,10 +217,10 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="config.js?v=20261007"></script>
-    <script src="risiko_skala.js?v=20261007"></script>
+    <script src="config.js?v=20261214"></script>
+    <script src="risiko_skala.js?v=20261214"></script>
     <script src="auth.js?v=20261005b"></script>
-    <script src="components.js?v=20261214"></script>
+    <script src="components.js?v=20261214b"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
     <script>
@@ -245,7 +256,53 @@
             await muatUnit();
             await muatData();
             cekDrafLama();
+            muatSupervisi();
         });
+
+        // Umpan balik Ceklis Supervisi Risiko. RLS: unit hanya menerima sesi berstatus Selesai
+        // milik unitnya sendiri; Komite mengelola supervisi di halaman Ceklis Supervisi Risiko.
+        async function muatSupervisi() {
+            const kotak = document.getElementById('isiSupervisi');
+            if (admin) {
+                kotak.innerHTML = 'Supervisi unit dikelola di halaman <a href="ceklis_supervisi.html" class="fw-bold">Ceklis Supervisi Risiko</a>. Unit melihat hasil supervisinya di bagian ini setelah sesi diselesaikan.';
+                return;
+            }
+            try {
+                const { data: sesi, error } = await supabaseClient.from('supervisi_sesi')
+                    .select('id, unit_kerja, tanggal, jam, pelaksana, pendamping, catatan, jml_risiko, jml_butir, jml_sesuai, jml_tidak_sesuai, kepatuhan, selesai_pada')
+                    .eq('status', 'selesai').order('tanggal', { ascending: false }).limit(12);
+                if (error) throw error;
+                if (!sesi || !sesi.length) { kotak.innerHTML = 'Belum ada hasil supervisi Komite untuk unit ini.'; return; }
+                const { data: hasil, error: e2 } = await supabaseClient.from('supervisi_hasil')
+                    .select('id_sesi, urut, kategori_risiko, jenis_risiko, langkah, pic, tenggat, status, temuan, tindakan_diambil')
+                    .in('id_sesi', sesi.map(x => x.id)).eq('status', 'tidak_sesuai').order('urut');
+                if (e2) throw e2;
+                const temuan = new Map();
+                (hasil || []).forEach(h => { if (!temuan.has(h.id_sesi)) temuan.set(h.id_sesi, []); temuan.get(h.id_sesi).push(h); });
+                const warnaKepatuhan = k => k == null ? 'bg-secondary' : k >= 90 ? 'bg-success' : k >= 75 ? 'bg-warning text-dark' : 'bg-danger';
+                kotak.classList.remove('text-muted');
+                kotak.innerHTML = sesi.map((x, i) => {
+                    const t = temuan.get(x.id) || [];
+                    const rinci = t.length ? `<div class="table-responsive mt-2"><table class="table table-sm table-bordered mb-0">
+                        <thead class="table-light"><tr><th>Risiko</th><th>Langkah mitigasi</th><th>Temuan</th><th>Tindakan yang diambil</th></tr></thead>
+                        <tbody>${t.map(h => `<tr><td><div class="text-muted" style="font-size:.75rem">${esc(h.kategori_risiko || '')}</div>${esc(h.jenis_risiko)}</td>
+                            <td>${esc(h.langkah)}${h.pic ? `<div class="text-muted" style="font-size:.75rem">PIC: ${esc(h.pic)}${h.tenggat ? ' · tenggat ' + tgl(h.tenggat) : ''}</div>` : ''}</td>
+                            <td>${esc(h.temuan || '-')}</td><td>${esc(h.tindakan_diambil || '-')}</td></tr>`).join('')}</tbody></table></div>`
+                        : '<div class="text-success mt-1"><i class="fas fa-check-circle me-1"></i> Semua langkah mitigasi sesuai.</div>';
+                    return `<details class="border rounded p-2 mb-2" ${i === 0 ? 'open' : ''}>
+                        <summary class="fw-bold">${tgl(x.tanggal)}${x.jam ? ' ' + esc(String(x.jam).slice(0, 5)) : ''} · kepatuhan
+                            <span class="badge ${warnaKepatuhan(x.kepatuhan)}">${x.kepatuhan == null ? '-' : esc(x.kepatuhan) + '%'}</span>
+                            <span class="text-muted fw-normal">(${x.jml_sesuai}/${x.jml_butir} langkah sesuai${x.jml_tidak_sesuai ? ', ' + x.jml_tidak_sesuai + ' tidak sesuai' : ''})</span></summary>
+                        <div class="mt-1 text-muted">Pelaksana: ${esc(x.pelaksana)}${x.pendamping ? ' · Pendamping unit: ' + esc(x.pendamping) : ''}</div>
+                        ${x.catatan ? `<div class="mt-1">Catatan: ${esc(x.catatan)}</div>` : ''}
+                        ${rinci}
+                    </details>`;
+                }).join('');
+            } catch (err) {
+                console.error(err);
+                kotak.innerHTML = `<span class="text-danger">Gagal memuat hasil supervisi: ${esc(err.message || err)}</span>`;
+            }
+        }
 
         function siapkanPilihan() {
             document.getElementById('f_kategori').innerHTML = '<option value="">-- pilih kategori --</option>' + RISIKO_KATEGORI.map(k => `<option>${esc(k)}</option>`).join('');

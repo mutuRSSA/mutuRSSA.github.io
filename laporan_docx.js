@@ -215,6 +215,18 @@ function ldGrafikLaporan(snap) {
 // ---------------------------------------------------------------------
 // LAPORAN UNTUK DIREKSI
 // ---------------------------------------------------------------------
+// Ceklis Supervisi Risiko di Bab IV. Snapshot lama (sebelum fitur ini) tidak punya data -> tidak ditampilkan.
+function ldBagianSupervisi(sv) {
+    if (!sv) return [];
+    if (!sv.sesi) return [ldP('Supervisi rencana penanganan risiko: belum ada sesi supervisi yang diselesaikan pada periode ini.')];
+    return [
+        ldP(`Supervisi rencana penanganan risiko: ${sv.sesi} sesi pada ${sv.unit} unit; ${sv.sesuai} dari ${sv.butir} langkah mitigasi sesuai (kepatuhan ${ldAngka(sv.kepatuhan, '%')}), ${sv.tidakSesuai} tidak sesuai.`),
+        ...ldTabel([{ judul: 'Unit', lebar: 3 }, { judul: 'Sesi', lebar: 0.8, rata: 'tengah' }, { judul: 'Langkah sesuai / dinilai', lebar: 1.6, rata: 'tengah' }, { judul: 'Kepatuhan', lebar: 1.1, rata: 'tengah' }],
+            sv.perUnit.map(u => [u.unit, String(u.sesi), `${u.sesuai} / ${u.butir}`, ldAngka(u.kepatuhan, '%')])),
+        ...(sv.temuan.length ? ldTabel([{ judul: 'Unit', lebar: 1.5 }, { judul: 'Risiko', lebar: 2.2 }, { judul: 'Langkah mitigasi', lebar: 2.2 }, { judul: 'Temuan', lebar: 2.4 }],
+            sv.temuan.slice(0, 20).map(t => [t.unit, t.risiko, t.langkah, t.temuan])) : [])
+    ];
+}
 function ldNarasi(narasi, kunci) { return (narasi && narasi[kunci]) || {}; }
 function ldBagianNarasi(n, o = {}) {
     const out = [];
@@ -430,6 +442,7 @@ Pembahasan per komponen dan pembahasan terintegrasi disusun dengan bantuan anali
             ['Review berkala dilakukan pada periode ini', String(r.review.dilakukan)], ['Risiko aktif yang jatuh tempo review', String(r.review.jatuhTempo)]]),
         ...ldTabel([{ judul: 'Unit', lebar: 3 }, { judul: 'Risiko', lebar: 1, rata: 'tengah' }, { judul: 'Tinggi/Ekstrem', lebar: 1.2, rata: 'tengah' }, { judul: 'Tindakan terlambat', lebar: 1.3, rata: 'tengah' }, { judul: 'Jatuh tempo review', lebar: 1.3, rata: 'tengah' }],
             r.perUnit.slice(0, 15).map(u => [u.unit, String(u.n), String(u.tinggiEkstrem), String(u.tindakanTerlambat), String(u.reviewJatuhTempo)])),
+        ...ldBagianSupervisi(r.supervisi),
         ldJudul('C. Profil Risiko Rumah Sakit', 2),
         ldP(r.profil.sk ? `Profil risiko rumah sakit tahun ${P.tahun} ditetapkan dengan SK Direktur nomor ${r.profil.sk.nomor} tanggal ${r.profil.sk.tanggal}, berisi ${r.profil.jumlah} risiko.` : `Profil risiko rumah sakit tahun ${P.tahun} berisi ${r.profil.jumlah} risiko dan belum ditetapkan dengan SK Direktur.`),
         ...ldTabel([{ judul: 'No', lebar: 0.45, rata: 'tengah' }, { judul: 'Kategori', lebar: 1.8 }, { judul: 'Risiko', lebar: 3 }, { judul: 'Unit', lebar: 1.4 }, { judul: 'Tingkat', lebar: 1, rata: 'tengah' }, { judul: 'Tindakan selesai', lebar: 1.1, rata: 'tengah' }],
@@ -551,6 +564,8 @@ function ldSeksiUnit(snap, unit, umpan, inst, meta = {}) {
         ldJudul('E. Manajemen Risiko', 2),
         ldP(`Risiko aktif ${u.risiko.aktif} (tinggi/ekstrem ${u.risiko.tinggiEkstrem}); draf/revisi ${u.risiko.draf}; menunggu verifikasi ${u.risiko.diajukan}. Rencana tindakan ${u.risiko.tindakanSelesai} dari ${u.risiko.tindakan} selesai${u.risiko.tindakanTerlambat ? `, ${u.risiko.tindakanTerlambat} terlambat` : ''}; ${u.risiko.reviewJatuhTempo} risiko jatuh tempo review.`),
         ...(u.risiko.daftarTinggi.length ? ldDaftar(u.risiko.daftarTinggi) : []),
+        ...(u.supervisi && u.supervisi.sesi ? [ldP(`Supervisi risiko oleh Komite: ${u.supervisi.sesi} kali; ${u.supervisi.sesuai} dari ${u.supervisi.butir} langkah mitigasi sesuai (kepatuhan ${ldAngka(u.supervisi.kepatuhan, '%')}).`),
+            ...(u.supervisi.temuan.length ? ldDaftar(u.supervisi.temuan) : [])] : []),
         ldJudul('F. Apresiasi', 2), ...(ub.apresiasi && ub.apresiasi.length ? ldDaftar(ub.apresiasi) : [ldP('-')]),
         ldJudul('G. Hal yang Perlu Diperhatikan', 2), ...(ub.perhatian && ub.perhatian.length ? ldDaftar(ub.perhatian) : [ldP('Tidak ada catatan khusus.')]),
         ldJudul('H. Saran Tindak Lanjut', 2), ...(ub.saran && ub.saran.length ? ldDaftar(ub.saran, 'nomor') : [ldP('Pertahankan kinerja unit.')]),

@@ -249,7 +249,7 @@ async function rbUji({ tahun, satuan, unitPelaksana, wadah }) {
 // Mengembalikan [{profil, tingkat: 'ok'|'info'|'peringatan'|'masalah', pesan, ringkas}]
 async function diagnosaRumusSemua(profilList, daftarForm, tahun) {
     const [hasil, ringkas] = await Promise.all([
-        ambilSemuaBaris(() => supabaseClient.rpc('hitung_capaian_mutu', { p_tahun: tahun }).order('id_indikator').order('unit_kerja').order('bulan')),
+        hitungCapaianMutu(tahun),   // config.js: per bulan, aman dari batas waktu
         supabaseClient.rpc('ringkasan_formulir_mutu', { p_tahun: tahun })
     ]);
     if (ringkas.error) throw ringkas.error;

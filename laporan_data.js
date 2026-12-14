@@ -85,9 +85,9 @@ async function lapAmbilOpsional(label, buat, catatan) {
 // ---------------------------------------------------------------------
 // Pengambilan data (butuh supabaseClient)
 // ---------------------------------------------------------------------
-async function lapCapaianBulanan(tahun, bulan) {
-    const live = await ambilSemuaBaris(() => supabaseClient.rpc('hitung_capaian_mutu', { p_tahun: tahun, p_bulan: bulan })
-        .order('id_indikator').order('unit_kerja').order('bulan'));
+async function lapCapaianBulanan(tahun, bulan, log = () => {}) {
+    // per bulan (lalu per unit bila perlu): laporan semester/tahunan tidak melewati batas waktu database
+    const live = await hitungCapaianMutu(tahun, bulan, { log: m => log('   ' + m) });
     const arsip = await lapAmbil('Arsip capaian', () => supabaseClient.from('arsip_capaian_mutu').select('*').eq('tahun', tahun).in('bulan', bulan).order('id'));
     const ada = new Set(live.map(r => `${r.id_indikator}|${r.unit_kerja}|${r.bulan}`));
     arsip.forEach(a => {
@@ -116,10 +116,10 @@ async function lapKumpulkanSumber(p, log = () => {}) {
     // Hak Akses Kolom formulir (Form Builder): menentukan unit pelapor tiap indikator pada formulir bersama
     const formulir = await lapAmbilOpsional('Struktur formulir', () => supabaseClient.from('setup_formulir').select('id_form, kolom').order('id_form'), catatan);
     log(`Menghitung capaian ${p.label} di database...`);
-    const capKini = await lapCapaianBulanan(p.tahun, p.bulan);
+    const capKini = await lapCapaianBulanan(p.tahun, p.bulan, log);
     log(`Menghitung pembanding ${ps.label}${ps.label !== pl.label ? ' dan ' + pl.label : ''}...`);
-    const capSebelum = await lapCapaianBulanan(ps.tahun, ps.bulan);
-    const capTahunLalu = pl.label === ps.label ? capSebelum : await lapCapaianBulanan(pl.tahun, pl.bulan);
+    const capSebelum = await lapCapaianBulanan(ps.tahun, ps.bulan, log);
+    const capTahunLalu = pl.label === ps.label ? capSebelum : await lapCapaianBulanan(pl.tahun, pl.bulan, log);
 
     log('Membaca kepatuhan pelaporan, kunci periode, dan validasi...');
     const [kepatuhan, kunci, validasi] = await Promise.all([
@@ -158,6 +158,19 @@ async function lapKumpulkanSumber(p, log = () => {}) {
         lapAmbil('FMEA', () => supabaseClient.from('data_fmea').select('*').order('id_proyek'))
     ]);
 
+    // Ceklis Supervisi Risiko: sesi berstatus Selesai dalam periode laporan + langkah Tidak Sesuai
+    log('Membaca hasil supervisi risiko...');
+    const supervisi = await lapAmbilOpsional('Supervisi risiko', () => supabaseClient.from('supervisi_sesi')
+        .select('id, unit_kerja, tanggal, jml_risiko, jml_butir, jml_sesuai, jml_tidak_sesuai, kepatuhan')
+        .eq('status', 'selesai').gte('tanggal', p.awal).lte('tanggal', p.akhir).order('tanggal').order('id'), catatan);
+    let temuanSupervisi = [];
+    const idSup = supervisi.map(x => x.id);
+    for (let i = 0; i < idSup.length; i += 80) {
+        temuanSupervisi = temuanSupervisi.concat(await lapAmbilOpsional('Temuan supervisi', () => supabaseClient.from('supervisi_hasil')
+            .select('id, id_sesi, urut, kategori_risiko, jenis_risiko, langkah, temuan, tindakan_diambil')
+            .in('id_sesi', idSup.slice(i, i + 80)).eq('status', 'tidak_sesuai').order('id'), catatan));
+    }
+
     log('Membaca tindak lanjut laporan sebelumnya...');
     const [laporanLain, tindakLanjutLaporan] = await Promise.all([
         lapAmbilOpsional('Laporan periodik', () => supabaseClient.from('laporan_periodik').select('id, jenis, tahun, nomor, judul, status, disposisi_direktur, tanggal_disposisi').order('tahun'), catatan),
@@ -166,7 +179,7 @@ async function lapKumpulkanSumber(p, log = () => {}) {
 
     return { p, ps, pl, master, unit, formulir, pdsa, capKini, capSebelum, capTahunLalu, kepatuhan, kunci, validasi,
              insiden, insidenSebelum, insidenTahunLalu, tindakLanjutInsiden, periodeSurvei, surveiDipakai, stafSurvei, jawabanSurvei,
-             risiko, tindakanRisiko, reviewRisiko, profil, sk, fmea, laporanLain, tindakLanjutLaporan, catatan, hariIni: lapHariIni() };
+             risiko, tindakanRisiko, reviewRisiko, profil, sk, fmea, supervisi, temuanSupervisi, laporanLain, tindakLanjutLaporan, catatan, hariIni: lapHariIni() };
 }
 
 // Survei yang dilaporkan: periode yang beririsan dengan periode laporan; bila tidak ada,
@@ -499,6 +512,7 @@ function lapSusunRisiko(S) {
     }).sort((a, b) => String(a.kategori).localeCompare(String(b.kategori), 'id'));
     const sk = S.sk[0] || null;
     return {
+        supervisi: lapSusunSupervisi(S.supervisi || [], S.temuanSupervisi || []),
         jumlah: terbuka.length, baru: berlaku.filter(r => tglId(r) >= p.awal).length, ditutup: berlaku.filter(r => r.status === 'ditutup').length,
         perTingkat, perKategori, perUnit, status: lapHitung(berlaku, r => r.status),
         menungguVerifikasi: terbuka.filter(r => r.status === 'diajukan').length, perluRevisi: terbuka.filter(r => r.status === 'revisi').length,
@@ -508,6 +522,24 @@ function lapSusunRisiko(S) {
         profil: { jumlah: profilRows.length, daftar: profilRows, sk: sk ? { nomor: sk.nomor_sk || sk.nomor || '', tanggal: sk.tanggal_sk || sk.tanggal || '' } : null }
     };
 }
+// Ringkasan Ceklis Supervisi Risiko (sesi Selesai). Kepatuhan = langkah sesuai / langkah dinilai.
+function lapSusunSupervisi(sesi, temuan) {
+    const jml = (xs, k) => xs.reduce((a, x) => a + (Number(x[k]) || 0), 0);
+    const unitSesi = new Map(sesi.map(x => [x.id, x.unit_kerja]));
+    const perUnit = Object.entries(lapHitung(sesi, x => x.unit_kerja || '-')).map(([unit, n]) => {
+        const xs = sesi.filter(x => (x.unit_kerja || '-') === unit);
+        const butir = jml(xs, 'jml_butir'), sesuai = jml(xs, 'jml_sesuai');
+        return { unit, sesi: n, butir, sesuai, tidakSesuai: jml(xs, 'jml_tidak_sesuai'), kepatuhan: lapPersen(sesuai, butir) };
+    }).sort((a, b) => (a.kepatuhan ?? 101) - (b.kepatuhan ?? 101) || a.unit.localeCompare(b.unit, 'id'));
+    const butir = jml(sesi, 'jml_butir'), sesuai = jml(sesi, 'jml_sesuai');
+    return {
+        sesi: sesi.length, unit: perUnit.length, butir, sesuai, tidakSesuai: jml(sesi, 'jml_tidak_sesuai'), kepatuhan: lapPersen(sesuai, butir),
+        perUnit,
+        temuan: temuan.map(h => ({ unit: unitSesi.get(h.id_sesi) || '-', kategori: h.kategori_risiko || '-', risiko: h.jenis_risiko || '-',
+                                   langkah: h.langkah || '-', temuan: h.temuan || '-', tindakan: h.tindakan_diambil || '' }))
+    };
+}
+
 function lapRpnBaris(row) {
     const n = c => parseInt(row[c]);
     const awal = (n(3) || 0) * (n(5) || 0) * (n(7) || 0);
@@ -598,6 +630,7 @@ function lapSusunUnit(snap, S) {
     snap.mutu.perUnit.forEach(x => nama.add(x.unit));
     S.insiden.forEach(r => { nama.add(lapUnitInsiden(r)); if (r.unit_pelapor) nama.add(r.unit_pelapor); });
     S.risiko.forEach(r => r.unit_kerja && nama.add(r.unit_kerja));
+    (S.supervisi || []).forEach(x => x.unit_kerja && nama.add(x.unit_kerja));
     nama.delete('Tidak diketahui'); nama.delete('-'); nama.delete('');
     const hariIni = S.hariIni;
     const out = {};
@@ -629,6 +662,13 @@ function lapSusunUnit(snap, S) {
                       reviewJatuhTempo: rsk.filter(r => r.status === 'aktif' && r.review_berikutnya && r.review_berikutnya <= hariIni).length,
                       daftarTinggi: rsk.filter(r => ['Tinggi', 'Ekstrem'].includes(r.tingkat_risiko) && r.status !== 'draft').map(r => `${r.risiko_teridentifikasi || r.id_risiko} (${r.tingkat_risiko})`).slice(0, 6) },
             validasi: { sesi: val.length, tidakValid: val.filter(v => v.status === 'TIDAK VALID').length },
+            supervisi: (() => {
+                const xs = (S.supervisi || []).filter(x => x.unit_kerja === u);
+                const ids = new Set(xs.map(x => x.id));
+                const butir = xs.reduce((a, x) => a + (Number(x.jml_butir) || 0), 0), sesuai = xs.reduce((a, x) => a + (Number(x.jml_sesuai) || 0), 0);
+                return { sesi: xs.length, butir, sesuai, tidakSesuai: butir - sesuai, kepatuhan: lapPersen(sesuai, butir),
+                         temuan: (S.temuanSupervisi || []).filter(h => ids.has(h.id_sesi)).map(h => `${h.langkah || '-'}: ${h.temuan || '-'}`).slice(0, 6) };
+            })(),
             pdsa: { perlu: tidak.length, berjalan: tidak.filter(x => x.pdsa && x.pdsa.status === 'berjalan').length, belum: tidak.filter(x => !x.pdsa || x.pdsa.status === 'belum').length }
         };
         // Sinyal lintas komponen (unit prioritas)
@@ -712,6 +752,10 @@ function lapSaranAturan(u) {
     if (u.risiko.reviewJatuhTempo) { perhatian.push(`${u.risiko.reviewJatuhTempo} risiko aktif sudah jatuh tempo review.`); saran.push('Lakukan review berkala risiko yang jatuh tempo di Risk Register Unit.'); }
     if (u.risiko.draf) saran.push(`Selesaikan ${u.risiko.draf} risiko berstatus draf/revisi dan ajukan ke Komite Mutu.`);
     if (!u.risiko.aktif && !u.risiko.draf && !u.risiko.diajukan) saran.push('Unit belum memiliki risiko aktif di register; identifikasi minimal risiko utama unit bersama tim.');
+    if (u.supervisi && u.supervisi.tidakSesuai) {
+        perhatian.push(`Supervisi risiko Komite: ${u.supervisi.tidakSesuai} dari ${u.supervisi.butir} langkah mitigasi tidak sesuai (kepatuhan ${lapFmt(u.supervisi.kepatuhan, '%')}).`);
+        saran.push('Tindak lanjuti temuan supervisi risiko (lihat Hasil Supervisi Komite di Risk Register) dan perbarui rencana penanganannya.');
+    } else if (u.supervisi && u.supervisi.sesi && u.supervisi.butir) apresiasi.push(`Seluruh ${u.supervisi.butir} langkah mitigasi risiko sesuai saat supervisi Komite.`);
     if (u.validasi.tidakValid) { perhatian.push(`${u.validasi.tidakValid} hasil validasi data TIDAK VALID.`); saran.push('Tinjau cara pengisian data bersama validator dan perbaiki definisi operasional di unit.'); }
     return { ringkasan: '', apresiasi, perhatian, saran: [...new Set(saran)], sumber: 'aturan' };
 }
@@ -773,11 +817,16 @@ function lapNarasiAturan(tugas, snap) {
             const pemb = [`Register risiko memuat ${r.jumlah} risiko terbuka (ekstrem ${t.Ekstrem}, tinggi ${t.Tinggi}, moderat ${t.Moderat}, rendah ${t.Rendah}); ${r.baru} risiko baru teridentifikasi dan ${r.ditutup} ditutup pada periode ini. ${r.menungguVerifikasi} risiko menunggu verifikasi dan ${r.perluRevisi} perlu revisi.`,
                           `Rencana tindakan: ${r.tindakan.selesai} dari ${r.tindakan.total} selesai (${lapFmt(r.tindakan.persenSelesai, '%')}), ${r.tindakan.terlambat} melewati tenggat. Review berkala: ${r.review.dilakukan} dilakukan, ${r.review.jatuhTempo} jatuh tempo.`,
                           `Profil risiko rumah sakit berisi ${r.profil.jumlah} risiko${r.profil.sk ? ` dan telah ditetapkan dengan SK ${r.profil.sk.nomor}` : ' dan belum ditetapkan dengan SK Direktur'}.`];
+            const sv = r.supervisi;
+            if (sv && sv.sesi) pemb.push(`Supervisi rencana penanganan risiko dilakukan ${sv.sesi} kali pada ${sv.unit} unit: ${sv.sesuai} dari ${sv.butir} langkah mitigasi sesuai (kepatuhan ${lapFmt(sv.kepatuhan, '%')}), ${sv.tidakSesuai} tidak sesuai.`);
+            else pemb.push('Belum ada supervisi rencana penanganan risiko yang diselesaikan pada periode ini.');
             if (f.jumlah) pemb.push(`Terdapat ${f.jumlah} proyek FMEA dengan ${f.modeKegagalan} mode kegagalan; ${f.kritis} titik kritis (RPN ≥ 80), ${f.kritisSisa} masih ≥ 80 setelah tindakan.` +
                 (f.proyek.filter(x => x.dinilaiUlang).length ? ' ' + f.proyek.filter(x => x.dinilaiUlang).map(x => `${x.nama}: RPN ${x.rpnAwal} menjadi ${x.rpnSesudah} (turun ${lapFmt(x.turun, '%')})`).join('; ') + '.' : ''));
             const rek = [];
             if (r.tindakan.terlambat) rek.push({ uraian: 'Menindaklanjuti rencana tindakan risiko yang melewati tenggat.', penanggung_jawab: 'Pemilik risiko', prioritas: 'tinggi' });
             if (r.menungguVerifikasi) rek.push({ uraian: 'Menyelesaikan verifikasi risiko yang diajukan unit.', penanggung_jawab: 'Komite Mutu', prioritas: 'sedang' });
+            if (sv && sv.tidakSesuai) rek.push({ uraian: 'Memastikan unit menindaklanjuti langkah mitigasi yang tidak sesuai pada supervisi risiko.', penanggung_jawab: 'Kepala unit & Komite Mutu', prioritas: 'sedang' });
+            if (!sv || !sv.sesi) rek.push({ uraian: 'Menjadwalkan supervisi rencana penanganan risiko ke unit.', penanggung_jawab: 'Komite Mutu', prioritas: 'sedang' });
             if (!r.profil.sk && r.profil.jumlah) rek.push({ uraian: 'Menetapkan profil risiko rumah sakit dengan SK Direktur.', penanggung_jawab: 'Direktur', prioritas: 'sedang' });
             return { ringkasan: `${r.jumlah} risiko terbuka, ${t.Ekstrem + t.Tinggi} di antaranya tinggi/ekstrem.`, pembahasan: pemb, temuan_kunci: [], rekomendasi: rek, sumber: 'aturan' };
         }
@@ -847,6 +896,10 @@ function lapKonteksAI(tugas, snap, hasilAI = {}, unit = null) {
             return { risiko_terbuka: r.jumlah, baru_teridentifikasi: r.baru, ditutup: r.ditutup, per_tingkat: r.perTingkat, per_kategori: r.perKategori,
                      menunggu_verifikasi: r.menungguVerifikasi, perlu_revisi: r.perluRevisi, tindakan: r.tindakan, review: r.review,
                      unit_teratas: r.perUnit.slice(0, 8),
+                     supervisi_risiko: r.supervisi ? { sesi_selesai: r.supervisi.sesi, unit_disupervisi: r.supervisi.unit, langkah_dinilai: r.supervisi.butir,
+                         sesuai: r.supervisi.sesuai, tidak_sesuai: r.supervisi.tidakSesuai, kepatuhan_persen: r.supervisi.kepatuhan,
+                         per_unit: r.supervisi.perUnit.slice(0, 8),
+                         temuan: r.supervisi.temuan.slice(0, 8).map(x => ({ unit: x.unit, risiko: String(x.risiko).slice(0, 160), temuan: String(x.temuan).slice(0, 200) })) } : null,
                      profil_risiko_rs: { jumlah: r.profil.jumlah, sk: r.profil.sk, daftar: r.profil.daftar.slice(0, 20).map(x => ({ kategori: x.kategori, risiko: x.risiko, unit: x.unit, tingkat: x.tingkat, tindakan: x.tindakan, selesai: x.tindakanSelesai, terlambat: x.tindakanTerlambat })) },
                      fmea: { jumlah: f.jumlah, mode_kegagalan: f.modeKegagalan, rpn_kritis: f.kritis, kritis_tersisa: f.kritisSisa,
                              proyek: f.proyek.slice(0, 10).map(x => ({ proses: x.nama, status: x.status, mode: x.mode, kritis: x.kritis, rpn_awal: x.rpnAwal, rpn_sesudah: x.dinilaiUlang ? x.rpnSesudah : null, turun_persen: x.turun })) } };
@@ -865,7 +918,7 @@ function lapKonteksAI(tugas, snap, hasilAI = {}, unit = null) {
         case 'unit': {
             const u = snap.unit[unit];
             return { unit, periode: snap.periode.label, kepatuhan: u.kepatuhan, indikator: u.indikator.daftar.slice(0, 25), insiden: u.insiden, risiko: u.risiko,
-                     validasi: u.validasi, pdsa: u.pdsa, catatan_awal: lapSaranAturan(u) };
+                     supervisi_risiko: u.supervisi || null, validasi: u.validasi, pdsa: u.pdsa, catatan_awal: lapSaranAturan(u) };
         }
     }
     return {};
