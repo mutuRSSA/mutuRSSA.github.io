@@ -151,6 +151,7 @@ function loadNavigation() {
         tautanAdmin('manajemen_akun.html', 'menu-manajemen-akun', 'fa-users-cog', 'Manajemen Akun', 'text-primary'),
         tautanAdmin('super_admin_panel.html', 'menu-super-admin', 'fa-hospital', 'Pengaturan Unit', 'text-primary', 'mt-1'),
         tautanAdmin('pengaturan_institusi.html', 'menu-institusi', 'fa-landmark', 'Pengaturan Institusi', 'text-primary', 'mt-1'),
+        tautanAdmin('pengaturan_notifikasi.html', 'menu-notifikasi', 'fa-bell', 'Pengaturan Notifikasi', 'text-primary', 'mt-1'),
         tautanAdmin('form_builder.html', 'menu-form-builder', 'fa-cubes', 'Form Builder', 'text-primary', 'mt-1'),
         tautanAdmin('database_admin.html', 'menu-database-admin', 'fa-server', 'Backup &amp; Database', 'text-primary', 'mt-1'),
         tautanAdmin('audit_log.html', 'menu-audit-log', 'fa-history', 'Log Audit', 'text-primary', 'mt-1'),
@@ -272,6 +273,7 @@ function loadNavigation() {
     else if (page === 'profil_risiko_rs.html') { document.getElementById('menu-profil-risiko')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
     else if (page === 'daftar_fmea.html' || page === 'fmea_builder.html') { document.getElementById('menu-daftar-fmea')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
     else if (page === 'pengaturan_institusi.html') { document.getElementById('menu-institusi')?.classList.add('active'); document.getElementById('collapseSystem')?.classList.add('show'); }
+    else if (page === 'pengaturan_notifikasi.html') { document.getElementById('menu-notifikasi')?.classList.add('active'); document.getElementById('collapseSystem')?.classList.add('show'); }
     else if (page === 'super_admin_panel.html') { document.getElementById('menu-super-admin')?.classList.add('active'); document.getElementById('collapseSystem')?.classList.add('show'); }
     else if (page === 'form_builder.html') { document.getElementById('menu-form-builder')?.classList.add('active'); document.getElementById('collapseSystem')?.classList.add('show'); }
     else if (page === 'manajemen_akun.html') { document.getElementById('menu-manajemen-akun')?.classList.add('active'); document.getElementById('collapseSystem')?.classList.add('show'); }

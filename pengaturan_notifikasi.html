@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pengaturan Notifikasi - SIM PMKP</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        body { background-color: #f4f6f9; padding-top: 80px; padding-bottom: 40px; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        .card-custom { box-shadow: 0 4px 6px rgba(0,0,0,.05); border-radius: 10px; background: #fff; border: none; }
+        .judul-kartu { font-weight: 700; color: #0d6efd; border-bottom: 1px solid #e9ecef; padding-bottom: 4px; margin-bottom: 12px; }
+        .status-baris { display: flex; justify-content: space-between; border-bottom: 1px dashed #eee; padding: 4px 0; font-size: .88rem; }
+        pre.pesan { white-space: pre-wrap; background: #e7f6e9; border-radius: 8px; padding: 10px; font-family: inherit; font-size: .88rem; text-align: left; }
+        #tabelLog td { font-size: .8rem; vertical-align: top; }
+    </style>
+</head>
+<body>
+    <div id="navbar-container"></div>
+    <div id="sidebar-container"></div>
+
+    <div class="container px-4" style="max-width: 1150px;">
+        <h4 class="fw-bold mb-1"><i class="fas fa-bell text-primary me-2"></i> Pengaturan Notifikasi</h4>
+        <p class="text-muted small mb-3">Pemberitahuan otomatis ke grup WhatsApp (lewat Fonnte) dan email (lewat Gmail). Isi pesan <b>tidak</b> memuat nama pasien, No. RM, nama pelapor, maupun kronologi.</p>
+
+        <div class="row g-3">
+            <div class="col-lg-8">
+                <!-- SALURAN -->
+                <div class="card-custom p-4 mb-3">
+                    <div class="judul-kartu">1. Saluran</div>
+                    <div class="d-flex flex-wrap gap-4">
+                        <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="wa_aktif"><label class="form-check-label fw-bold" for="wa_aktif"><i class="fab fa-whatsapp text-success me-1"></i> WhatsApp grup aktif</label></div>
+                        <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="email_aktif"><label class="form-check-label fw-bold" for="email_aktif"><i class="fas fa-envelope text-danger me-1"></i> Email aktif</label></div>
+                    </div>
+                    <div class="small text-muted mt-2">Saluran yang mati tidak mengirim apa pun. Tombol <b>Tes</b> tetap bisa dipakai untuk mencoba sebelum diaktifkan.</div>
+                </div>
+
+                <!-- GRUP WA -->
+                <div class="card-custom p-4 mb-3">
+                    <div class="judul-kartu">2. Grup WhatsApp</div>
+                    <p class="small text-muted mb-2">Nomor WhatsApp yang terhubung ke Fonnte harus sudah menjadi anggota grup. ID grup berbentuk <code>1203…@g.us</code>; pilih dari daftar agar tidak salah ketik.</p>
+                    <div id="wadahGrup"></div>
+                    <div class="d-flex gap-2 mt-2 flex-wrap">
+                        <button class="btn btn-sm btn-outline-secondary" onclick="pilihGrup(false)"><i class="fas fa-list me-1"></i> Daftar grup</button>
+                        <button class="btn btn-sm btn-outline-warning" onclick="pilihGrup(true)" title="Hanya bila nomor baru dimasukkan ke grup lain"><i class="fas fa-sync me-1"></i> Perbarui daftar grup dari WhatsApp</button>
+                    </div>
+                </div>
+
+                <!-- EMAIL -->
+                <div class="card-custom p-4 mb-3">
+                    <div class="judul-kartu">3. Penerima email</div>
+                    <div class="row g-3" id="wadahEmail"></div>
+                    <div class="small text-muted mt-2">Satu alamat per baris, maksimal 20 per kelompok. Akun Gmail biasa dapat mengirim ke 100 alamat penerima per hari (semua notifikasi dijumlahkan).</div>
+                </div>
+
+                <!-- ATURAN -->
+                <div class="card-custom p-4 mb-3">
+                    <div class="judul-kartu">4. Kejadian &amp; tujuan</div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light"><tr><th>Kejadian</th><th>Kapan</th><th style="width:150px">WhatsApp</th><th style="width:150px">Email</th><th style="width:170px"></th></tr></thead>
+                            <tbody id="tabelAturan"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- LANJUTAN -->
+                <div class="card-custom p-4 mb-3">
+                    <div class="judul-kartu">5. Alamat</div>
+                    <div class="row g-2">
+                        <div class="col-md-6"><label class="small fw-bold">Alamat aplikasi (untuk tautan di pesan)</label><input id="url_aplikasi" class="form-control form-control-sm"></div>
+                        <div class="col-md-6"><label class="small fw-bold">Alamat Edge Function <span class="text-muted fw-normal">(jarang diubah)</span></label><input id="url_fungsi" class="form-control form-control-sm"></div>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center gap-3">
+                    <button class="btn btn-primary fw-bold px-4" id="btnSimpan" onclick="simpan()"><i class="fas fa-save me-1"></i> Simpan Pengaturan</button>
+                    <span class="small text-muted" id="infoPembaru"></span>
+                </div>
+            </div>
+
+            <!-- STATUS -->
+            <div class="col-lg-4">
+                <div class="card-custom p-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center judul-kartu"><span>Status pemasangan</span>
+                        <button class="btn btn-sm btn-link p-0" onclick="muatStatus()"><i class="fas fa-sync"></i></button></div>
+                    <div id="isiStatus" class="small text-muted"><i class="fas fa-spinner fa-spin me-1"></i> Memeriksa...</div>
+                </div>
+                <div class="card-custom p-3">
+                    <div class="d-flex justify-content-between align-items-center judul-kartu"><span>Riwayat kiriman</span>
+                        <button class="btn btn-sm btn-link p-0" onclick="muatLog()"><i class="fas fa-sync"></i></button></div>
+                    <div class="table-responsive" style="max-height: 520px; overflow-y: auto;">
+                        <table class="table table-sm mb-0" id="tabelLog"><tbody><tr><td class="text-muted">Memuat...</td></tr></tbody></table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js?v=20261214"></script>
+    <script src="auth.js?v=20261005b"></script>
+    <script src="components.js?v=20261214c"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const KELOMPOK = { komite: 'Komite Mutu', pic: 'PIC data mutu' };
+        const KEJADIAN = [
+            { k: 'insiden_baru', nama: 'IKP / KPC baru', kapan: 'Saat laporan masuk', manual: false },
+            { k: 'risiko_diajukan', nama: 'Risiko diajukan unit', kapan: 'Saat unit mengajukan', manual: false },
+            { k: 'tindak_lanjut_terlambat', nama: 'Tindak lanjut insiden lewat tenggat', kapan: 'Tiap hari 07.00 WIB (bila ada)', manual: true },
+            { k: 'belum_lapor', nama: 'Unit belum lapor data mutu (bulan lalu)', kapan: 'Tanggal 5, 08.00 WIB', manual: true },
+        ];
+        let set = null;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (!supabaseClient) return;
+            if (window.gerbangSiap) { try { await window.gerbangSiap; } catch (e) {} }
+            const { data, error } = await supabaseClient.from('pengaturan_notifikasi').select('*').eq('id', 1).maybeSingle();
+            if (error || !data) {
+                Swal.fire('Belum bisa dimuat', esc(error ? error.message : 'Data pengaturan tidak terbaca (khusus role administrator).') +
+                    '<br><small>Pastikan migrasi <code>20261214150000_notifikasi.sql</code> sudah dijalankan.</small>', 'error');
+                return;
+            }
+            set = data;
+            isiForm();
+            muatStatus(); muatLog();
+        });
+
+        function isiForm() {
+            document.getElementById('wa_aktif').checked = !!set.wa_aktif;
+            document.getElementById('email_aktif').checked = !!set.email_aktif;
+            document.getElementById('url_aplikasi').value = set.url_aplikasi || '';
+            document.getElementById('url_fungsi').value = set.url_fungsi || '';
+            document.getElementById('wadahGrup').innerHTML = Object.entries(KELOMPOK).map(([k, nama]) => {
+                const g = (set.wa_grup || {})[k] || {};
+                return `<div class="row g-2 align-items-end mb-2">
+                    <div class="col-md-3 fw-bold small">${nama}</div>
+                    <div class="col-md-5"><label class="small text-muted mb-0">ID grup</label><input id="grup_${k}" class="form-control form-control-sm" value="${esc(g.id || '')}" placeholder="1203…@g.us"></div>
+                    <div class="col-md-2 small text-truncate" id="grupNama_${k}" title="${esc(g.nama || '')}">${esc(g.nama || '')}</div>
+                    <div class="col-md-2"><button class="btn btn-sm btn-outline-success w-100" onclick="tes('wa','${k}')"><i class="fab fa-whatsapp me-1"></i> Tes</button></div>
+                </div>`;
+            }).join('');
+            document.getElementById('wadahEmail').innerHTML = Object.entries(KELOMPOK).map(([k, nama]) => `
+                <div class="col-md-6">
+                    <label class="small fw-bold">${nama}</label>
+                    <textarea id="email_${k}" class="form-control form-control-sm" rows="4" placeholder="nama@contoh.com">${esc(((set.email_penerima || {})[k] || []).join('\n'))}</textarea>
+                    <button class="btn btn-sm btn-outline-danger mt-1" onclick="tes('email','${k}')"><i class="fas fa-envelope me-1"></i> Tes email ${esc(nama)}</button>
+                </div>`).join('');
+            const opsi = (pilih) => `<option value="">— tidak dikirim —</option>` + Object.entries(KELOMPOK).map(([k, n]) => `<option value="${k}" ${pilih === k ? 'selected' : ''}>${n}</option>`).join('');
+            document.getElementById('tabelAturan').innerHTML = KEJADIAN.map(x => {
+                const a = (set.aturan || {})[x.k] || {};
+                return `<tr><td class="fw-bold small">${x.nama}</td><td class="small text-muted">${x.kapan}</td>
+                    <td><select id="aturan_${x.k}_wa" class="form-select form-select-sm">${opsi(a.wa)}</select></td>
+                    <td><select id="aturan_${x.k}_email" class="form-select form-select-sm">${opsi(a.email)}</select></td>
+                    <td>${x.manual ? `<button class="btn btn-sm btn-outline-secondary" onclick="pratinjau('${x.k}')">Pratinjau</button>
+                        <button class="btn btn-sm btn-outline-primary" onclick="jalankan('${x.k}')">Kirim sekarang</button>` : ''}</td></tr>`;
+            }).join('');
+            document.getElementById('infoPembaru').textContent = set.diperbarui_oleh ? `Terakhir diubah ${set.diperbarui_oleh}, ${new Date(set.diperbarui_pada).toLocaleString('id-ID')}` : '';
+        }
+
+        function bacaForm() {
+            const emailSalah = [];
+            const email_penerima = {}, wa_grup = {}, aturan = {};
+            Object.keys(KELOMPOK).forEach(k => {
+                const daftar = [...new Set(document.getElementById('email_' + k).value.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean))];
+                daftar.filter(e => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)).forEach(e => emailSalah.push(e));
+                if (daftar.length > 20) emailSalah.push(`${KELOMPOK[k]}: lebih dari 20 alamat`);
+                email_penerima[k] = daftar;
+                const id = document.getElementById('grup_' + k).value.trim();
+                if (id && !/@g\.us$/.test(id)) emailSalah.push(`ID grup ${KELOMPOK[k]} harus berakhiran @g.us`);
+                wa_grup[k] = { id, nama: id && ((set.wa_grup || {})[k] || {}).id === id ? ((set.wa_grup || {})[k] || {}).nama || '' : (document.getElementById('grupNama_' + k).dataset.nama || '') };
+            });
+            KEJADIAN.forEach(x => { aturan[x.k] = { wa: document.getElementById(`aturan_${x.k}_wa`).value, email: document.getElementById(`aturan_${x.k}_email`).value }; });
+            return { emailSalah, data: {
+                wa_aktif: document.getElementById('wa_aktif').checked, email_aktif: document.getElementById('email_aktif').checked,
+                wa_grup, email_penerima, aturan,
+                url_aplikasi: document.getElementById('url_aplikasi').value.trim(), url_fungsi: document.getElementById('url_fungsi').value.trim() } };
+        }
+
+        window.simpan = async function() {
+            const { emailSalah, data } = bacaForm();
+            if (emailSalah.length) return Swal.fire('Periksa isian', esc(emailSalah.join(', ')), 'warning');
+            if (!/^https?:\/\//.test(data.url_aplikasi) || !/^https:\/\//.test(data.url_fungsi)) return Swal.fire('Periksa alamat', 'Alamat aplikasi dan Edge Function harus diawali https://', 'warning');
+            const btn = document.getElementById('btnSimpan'); btn.disabled = true;
+            const { data: baru, error } = await supabaseClient.from('pengaturan_notifikasi').update(data).eq('id', 1).select().maybeSingle();
+            btn.disabled = false;
+            if (error || !baru) return Swal.fire('Gagal menyimpan', esc(error ? error.message : 'Tidak ada izin.'), 'error');
+            set = baru; isiForm();
+            Swal.fire({ icon: 'success', title: 'Tersimpan', timer: 1200, showConfirmButton: false });
+        };
+
+        // Edge Function kirim-notifikasi; pesan error dari server ditampilkan apa adanya
+        async function fungsi(body) {
+            const { data, error } = await supabaseClient.functions.invoke('kirim-notifikasi', { body });
+            if (error) {
+                let pesan = error.message;
+                try { const j = await error.context.json(); pesan = j.error || pesan; } catch (e) { /* bukan JSON */ }
+                if (/Failed to send|not found|404/i.test(pesan)) pesan += ' — Edge Function kirim-notifikasi belum di-deploy?';
+                throw new Error(pesan);
+            }
+            return data;
+        }
+
+        window.muatStatus = async function() {
+            const el = document.getElementById('isiStatus');
+            el.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Memeriksa...';
+            try {
+                const s = await fungsi({ aksi: 'status' });
+                const ok = (b, ya, tidak) => b ? `<span class="text-success fw-bold">✓ ${ya}</span>` : `<span class="text-danger fw-bold">✗ ${tidak}</span>`;
+                const f = s.fonnte || {};
+                el.innerHTML = `
+                    <div class="status-baris"><span>Token sistem</span>${ok(s.token_sistem, 'terpasang', 'NOTIFIKASI_TOKEN belum')}</div>
+                    <div class="status-baris"><span>Fonnte</span>${ok(s.fonnte_terpasang, 'terpasang', 'FONNTE_TOKEN belum')}</div>
+                    ${f.error ? `<div class="text-danger small mt-1">${esc(f.error)}</div>` : s.fonnte ? `
+                    <div class="status-baris"><span>Perangkat</span><span class="${f.status === 'connect' ? 'text-success' : 'text-danger'} fw-bold">${esc(f.status || '-')}</span></div>
+                    <div class="status-baris"><span>Nomor</span><span>${esc(f.nomor || '-')}</span></div>
+                    <div class="status-baris"><span>Paket / kuota</span><span>${esc(f.paket || '-')} / ${esc(f.kuota ?? '-')}</span></div>
+                    <div class="status-baris"><span>Kedaluwarsa</span><span>${esc(f.kedaluwarsa || '-')}</span></div>` : ''}
+                    <div class="status-baris"><span>Email (Apps Script)</span>${ok(s.email_terpasang, 'terpasang', 'belum')}</div>
+                    ${f.status && f.status !== 'connect' ? '<div class="alert alert-danger small p-2 mt-2 mb-0">Perangkat Fonnte terputus: buka dashboard Fonnte dan pindai ulang QR.</div>' : ''}`;
+            } catch (e) {
+                el.innerHTML = `<span class="text-danger">${esc(e.message)}</span><div class="mt-1">Lihat langkah pemasangan di <code>alat/NOTIFIKASI.md</code>.</div>`;
+            }
+        };
+
+        window.muatLog = async function() {
+            const { data, error } = await supabaseClient.from('notifikasi_log').select('*').order('waktu', { ascending: false }).limit(60);
+            const tb = document.querySelector('#tabelLog tbody');
+            if (error) { tb.innerHTML = `<tr><td class="text-danger">${esc(error.message)}</td></tr>`; return; }
+            if (!data.length) { tb.innerHTML = '<tr><td class="text-muted">Belum ada kiriman.</td></tr>'; return; }
+            const nm = Object.fromEntries(KEJADIAN.map(x => [x.k, x.nama])); nm.tes = 'Tes';
+            const warna = { terkirim: 'success', gagal: 'danger', dilewati: 'secondary' };
+            tb.innerHTML = data.map(l => `<tr>
+                <td class="text-nowrap text-muted">${new Date(l.waktu).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+                <td>${esc(nm[l.kejadian] || l.kejadian)}<div class="text-muted">${l.saluran === 'wa' ? 'WA' : l.saluran === 'email' ? 'Email' : ''} ${esc(KELOMPOK[l.tujuan] || '')}</div>
+                    ${l.keterangan ? `<div class="text-muted fst-italic">${esc(l.keterangan)}</div>` : ''}</td>
+                <td><span class="badge bg-${warna[l.status] || 'secondary'}">${esc(l.status)}</span></td></tr>`).join('');
+        };
+
+        window.pilihGrup = async function(perbarui) {
+            if (perbarui) {
+                const k = await Swal.fire({ icon: 'warning', title: 'Perbarui daftar grup?', html: 'Lakukan <b>hanya</b> bila nomor Fonnte baru dimasukkan ke grup lain. Menurut Fonnte, terlalu sering memanggil fungsi ini dapat membuat nomor diblokir WhatsApp.',
+                    showCancelButton: true, confirmButtonText: 'Perbarui', cancelButtonText: 'Batal' });
+                if (!k.isConfirmed) return;
+            }
+            Swal.fire({ title: 'Mengambil daftar grup...', didOpen: () => Swal.showLoading() });
+            try {
+                const r = await fungsi({ aksi: perbarui ? 'grup_perbarui' : 'grup' });
+                const daftar = r.data || [];
+                if (!daftar.length) return Swal.fire('Belum ada grup', 'Pastikan nomor Fonnte sudah masuk grup, lalu klik "Perbarui daftar grup dari WhatsApp" (sekali saja).', 'info');
+                window.__pilihan = null;
+                await Swal.fire({
+                    title: 'Pilih grup', width: 600,
+                    html: `<table class="table table-sm text-start">${daftar.map((g, i) => `<tr><td>${esc(g.name || '-')}<div class="small text-muted">${esc(g.id)}</div></td>
+                        <td class="text-nowrap"><button class="btn btn-sm btn-outline-primary" onclick="window.__pilihan={i:${i},k:'komite'}; Swal.close()">Komite</button>
+                        <button class="btn btn-sm btn-outline-success" onclick="window.__pilihan={i:${i},k:'pic'}; Swal.close()">PIC</button></td></tr>`).join('')}</table>`,
+                    showConfirmButton: false, showCancelButton: true, cancelButtonText: 'Tutup' });
+                const value = window.__pilihan;
+                if (!value) return;
+                const g = daftar[value.i];
+                document.getElementById('grup_' + value.k).value = g.id;
+                const el = document.getElementById('grupNama_' + value.k);
+                el.textContent = g.name || ''; el.dataset.nama = g.name || ''; el.title = g.name || '';
+                Swal.fire({ icon: 'info', title: 'Grup dipilih', text: `Klik "Simpan Pengaturan" untuk menyimpan.`, timer: 1800, showConfirmButton: false });
+            } catch (e) { Swal.fire('Gagal', esc(e.message), 'error'); }
+        };
+
+        window.tes = async function(saluran, kelompok) {
+            const { emailSalah } = bacaForm();
+            if (emailSalah.length) return Swal.fire('Periksa isian', esc(emailSalah.join(', ')), 'warning');
+            const belumSimpan = JSON.stringify(bacaForm().data.wa_grup[kelompok].id) !== JSON.stringify(((set.wa_grup || {})[kelompok] || {}).id || '')
+                || JSON.stringify(bacaForm().data.email_penerima[kelompok]) !== JSON.stringify((set.email_penerima || {})[kelompok] || []);
+            if (belumSimpan) return Swal.fire('Simpan dulu', 'Ada perubahan yang belum disimpan. Tes memakai pengaturan yang tersimpan.', 'info');
+            Swal.fire({ title: 'Mengirim tes...', didOpen: () => Swal.showLoading() });
+            try {
+                const r = await fungsi({ aksi: 'tes', saluran, kelompok });
+                const h = (r.hasil || {})[saluran] || 'tidak dikirim';
+                Swal.fire(h.startsWith('terkirim') ? 'Terkirim' : 'Belum berhasil', esc(h), h.startsWith('terkirim') ? 'success' : 'warning');
+            } catch (e) { Swal.fire('Gagal', esc(e.message), 'error'); }
+            muatLog();
+        };
+
+        window.pratinjau = async function(kejadian) {
+            Swal.fire({ title: 'Menyusun pesan...', didOpen: () => Swal.showLoading() });
+            try {
+                const r = await fungsi({ aksi: 'pratinjau', kejadian });
+                if (!r.pesan) return Swal.fire('Tidak ada yang dikirim', esc(r.alasan || ''), 'info');
+                Swal.fire({ title: 'Pratinjau', width: 640, html: `<div class="small text-muted mb-1">${esc(r.pesan.judul)}</div><pre class="pesan">${esc(r.pesan.teks)}</pre>` });
+            } catch (e) { Swal.fire('Gagal', esc(e.message), 'error'); }
+        };
+
+        window.jalankan = async function(kejadian) {
+            const k = await Swal.fire({ icon: 'question', title: 'Kirim sekarang?', text: 'Pesan dikirim ke tujuan yang sudah disimpan. Pesan yang sama tidak dikirim dua kali untuk tanggal/bulan yang sama.',
+                showCancelButton: true, confirmButtonText: 'Kirim', cancelButtonText: 'Batal' });
+            if (!k.isConfirmed) return;
+            Swal.fire({ title: 'Mengirim...', didOpen: () => Swal.showLoading() });
+            try {
+                const r = await fungsi({ aksi: 'jalankan', kejadian });
+                const isi = r.hasil ? Object.entries(r.hasil).map(([s, h]) => `${s === 'wa' ? 'WhatsApp' : 'Email'}: ${esc(h)}`).join('<br>') : esc(r.keterangan || 'Selesai');
+                Swal.fire('Hasil', isi, 'info');
+            } catch (e) { Swal.fire('Gagal', esc(e.message), 'error'); }
+            muatLog();
+        };
+    </script>
+</body>
+</html>
