@@ -1,3 +1,6 @@
+-- !!! ARSIP: konversi ini SUDAH dijalankan dan dinyatakan final (14/12/2026).
+-- !!! Tabel cadangan_kontrol_risiko dihapus (migrasi 20261214170000) dan skrip
+-- !!! pembatalannya sudah tidak ada. Jangan dijalankan lagi.
 -- =====================================================================
 -- Risk Register: pindahkan "Kontrol yang sudah ada" yang ternyata berisi
 -- RENCANA penanganan ke tabel Rencana penanganan (risiko_tindakan).

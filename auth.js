@@ -79,6 +79,11 @@ async function jagaGerbang() {
     if (!allowedPages.includes("index.html")) allowedPages.push("index.html");
     if (!allowedPages.includes("login.html")) allowedPages.push("login.html");
 
+    // Salinan profil yang dipakai halaman ini saat mulai (dibaca skrip halaman sebelum
+    // pemeriksaan ini selesai)
+    let profilLama = null;
+    try { profilLama = JSON.parse(localStorage.getItem("sessionMutu")); } catch (e) { /* abaikan */ }
+
     // Perbarui cache lokal supaya halaman lain (yang masih baca sessionMutu
     // untuk keperluan filter tampilan/query) tetap dapat data terbaru.
     localStorage.setItem("sessionMutu", JSON.stringify({
@@ -91,6 +96,22 @@ async function jagaGerbang() {
         is_admin: !!(roleData && roleData.is_admin),
         wajib_ganti_password: false
     }));
+
+    // Profil di database berbeda dengan salinan yang sudah dipakai halaman (mis. unit
+    // diganti nama, role/hak akses diubah admin): muat ulang SEKALI supaya semua filter
+    // & tampilan halaman memakai data terbaru. Penanda di sessionStorage mencegah
+    // muat ulang berulang.
+    const kunciMuatUlang = 'muatUlangProfil:' + currentPage;
+    const baru = { unit: profil.unit_kerja, role: profil.role, is_admin: !!(roleData && roleData.is_admin), allowed_pages: allowedPages };
+    const berubah = profilLama && (profilLama.id_user !== session.user.id ||
+        profilLama.unit !== baru.unit || profilLama.role !== baru.role || !!profilLama.is_admin !== baru.is_admin ||
+        JSON.stringify(profilLama.allowed_pages || []) !== JSON.stringify(baru.allowed_pages));
+    if (berubah && !sessionStorage.getItem(kunciMuatUlang)) {
+        sessionStorage.setItem(kunciMuatUlang, '1');
+        window.location.reload();
+        return;
+    }
+    sessionStorage.removeItem(kunciMuatUlang);
 
     // 3. CEK OTORISASI HALAMAN INI
     if (!halamanPublik.includes(currentPage) && !allowedPages.includes(currentPage)) {

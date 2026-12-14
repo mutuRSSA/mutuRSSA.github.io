@@ -27,8 +27,21 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
+// CORS: hanya asal aplikasi yang boleh memanggil dari browser (bisa diubah lewat secret ASAL_DIIZINKAN)
+const ASAL = (Deno.env.get("ASAL_DIIZINKAN") ?? "https://muturssa.github.io,http://127.0.0.1:5500,http://localhost:5500")
+  .split(",").map((s) => s.trim()).filter(Boolean);
+function denganCors(tangani: (req: Request) => Promise<Response>) {
+  return async (req: Request) => {
+    const res = await tangani(req);
+    const asal = req.headers.get("origin") ?? "";
+    res.headers.set("Access-Control-Allow-Origin", ASAL.includes(asal) ? asal : ASAL[0]);
+    res.headers.set("Vary", "Origin");
+    return res;
+  };
+}
+
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*", // ganti ke domain aplikasi setelah deploy
+  "Access-Control-Allow-Origin": ASAL[0],
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
@@ -67,7 +80,7 @@ const INSTRUKSI: Record<Tugas, string> = {
   unit: `Buat UMPAN BALIK untuk kepala satu unit kerja berdasarkan DATA unit tersebut pada periode ini (indikator mutu unit, kepatuhan pelaporan, insiden, risiko, hasil supervisi risiko Komite, PDSA, validasi). Nada konstruktif dan menghargai; saran harus konkret dan dapat dikerjakan unit dalam periode berikutnya. SKEMA: {"ringkasan": "2-3 kalimat", "apresiasi": ["hal yang sudah baik"], "perhatian": ["hal yang perlu diperhatikan, dengan angka"], "saran": ["saran tindakan konkret untuk unit"]}`,
 };
 
-Deno.serve(async (req) => {
+Deno.serve(denganCors(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
@@ -119,7 +132,7 @@ Deno.serve(async (req) => {
     console.error(err);
     return json({ error: "Terjadi kesalahan internal server." }, 500);
   }
-});
+}));
 
 type Jawaban = { teks: string; model: string; pemakaian?: unknown; batas?: number };
 

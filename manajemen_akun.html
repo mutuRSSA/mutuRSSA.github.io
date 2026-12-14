@@ -35,9 +35,6 @@
                 <button class="btn btn-warning fw-bold shadow-sm px-4 rounded-pill text-dark" onclick="bukaModalRole()">
                     <i class="fas fa-key me-2"></i> Panel Otorisasi (RBAC)
                 </button>
-                <button class="btn btn-outline-secondary fw-bold shadow-sm px-4 rounded-pill" onclick="migrasiAkunLama()" title="Pindahkan akun dari tabel lama 'users' ke Supabase Auth (sekali pakai)">
-                    <i class="fas fa-people-arrows me-2"></i> Migrasi Akun Lama
-                </button>
                 <button class="btn btn-primary fw-bold shadow-sm px-4 rounded-pill" onclick="bukaModalTambah()">
                     <i class="fas fa-user-plus me-2"></i> Tambah Pengguna
                 </button>
@@ -196,8 +193,8 @@
 
     <!-- LIBRARY SUPABASE -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="config.js?v=20261214"></script>
-    <script src="auth.js?v=20261005b"></script>
+    <script src="config.js?v=20261214b"></script>
+    <script src="auth.js?v=20261214"></script>
     <script src="components.js?v=20261214c"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
@@ -571,57 +568,6 @@
                     }
                 }
             });
-        };
-
-        // =============================================================
-        // MIGRASI SEKALI PAKAI: tabel lama `users` -> Supabase Auth + profiles
-        // Hapus tombol & fungsi ini setelah migrasi selesai.
-        // =============================================================
-        function tabelHasilMigrasi(res) {
-            const warna = { 'akan dibuat': 'primary', 'dibuat': 'success', 'dilewati': 'secondary', 'GAGAL': 'danger' };
-            const ringkas = Object.entries(res.ringkasan).map(([k, v]) => `<span class="badge bg-${warna[k] || 'dark'} me-1">${esc(k)}: ${v}</span>`).join('');
-            const baris = res.hasil.map(b => `<tr>
-                <td>${esc(b.nama)}<br><small class="text-muted">${esc(b.username)}</small></td>
-                <td><small>${esc(b.email)}</small></td>
-                <td><span class="badge bg-${warna[b.hasil] || 'dark'}">${esc(b.hasil)}</span></td>
-                <td><small class="${b.catatan ? 'text-danger' : ''}">${esc(b.catatan)}</small></td></tr>`).join('');
-            return `<div class="text-start"><div class="mb-2">Total ${res.total} akun lama: ${ringkas}</div>
-                <div style="max-height:50vh;overflow:auto"><table class="table table-sm small">
-                <thead><tr><th>Nama / Username</th><th>Email baru</th><th>Hasil</th><th>Catatan</th></tr></thead>
-                <tbody>${baris}</tbody></table></div></div>`;
-        }
-
-        window.migrasiAkunLama = async function() {
-            const { value: domain } = await Swal.fire({
-                title: 'Migrasi Akun Lama',
-                html: 'Username lama yang bukan email akan diubah menjadi <b>username@domain</b>.<br>Password lama tetap berlaku.<br><br>Domain email:',
-                input: 'text', inputValue: LOGIN_EMAIL_DOMAIN, showCancelButton: true,
-                confirmButtonText: 'Lihat Pratinjau', cancelButtonText: 'Batal',
-                inputValidator: v => !v ? 'Domain wajib diisi' : undefined
-            });
-            if (!domain) return;
-
-            try {
-                Swal.fire({ title: 'Menyusun pratinjau...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-                const pratinjau = await panggilAdminUsers('migrasi_legacy', { domain, jalankan: false });
-                const jumlahBaru = pratinjau.ringkasan['akan dibuat'] || 0;
-
-                const konfirmasi = await Swal.fire({
-                    title: 'Pratinjau Migrasi', width: 900, html: tabelHasilMigrasi(pratinjau),
-                    showCancelButton: jumlahBaru > 0, showConfirmButton: jumlahBaru > 0,
-                    confirmButtonText: `Jalankan (${jumlahBaru} akun)`, cancelButtonText: 'Batal',
-                    confirmButtonColor: '#198754'
-                });
-                if (jumlahBaru === 0 || !konfirmasi.isConfirmed) return;
-
-                Swal.fire({ title: 'Memigrasikan akun...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-                const hasil = await panggilAdminUsers('migrasi_legacy', { domain, jalankan: true });
-                await Swal.fire({ title: 'Migrasi Selesai', width: 900, html: tabelHasilMigrasi(hasil), icon: hasil.ringkasan['GAGAL'] ? 'warning' : 'success' });
-                loadUsers();
-            } catch (err) {
-                console.error(err);
-                Swal.fire('Gagal', err.message, 'error');
-            }
         };
 
         function bukaModalRole() {

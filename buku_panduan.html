@@ -183,6 +183,7 @@
                             <ul>
                                 <li><strong>Kejadian Sentinel</strong> wajib dilaporkan ke KNKP (e-reporting) dalam 2x24 jam. Catat tanggal dan nomor laporan lewat tombol <strong>Catat Laporan KNKP</strong>; baris akan ditandai merah sampai dicatat.</li>
                                 <li>Unit pelapor dapat melihat status dan daftar tindak lanjut laporannya, tetapi tidak dapat mengubahnya.</li>
+                                <li><strong>Laporan format Kemenkes (KNKP):</strong> di Daftar Insiden klik tombol <strong>Cetak Laporan</strong> pada baris laporan (atau di jendela detail). Pilih identitas pasien: <em>tanpa nama &amp; No. RM</em> (sesuai format KNKP, bawaan), <em>inisial</em>, atau <em>lengkap</em> (hanya untuk arsip internal Komite). Lalu <strong>Unduh Word</strong> atau <strong>Cetak / PDF</strong>. Isinya: data pasien, rincian kejadian, grading, hasil investigasi, tindak lanjut, kop RS, dan tanda tangan. Bila investigasi belum dilakukan, bagian hasil investigasi berisi keterangan tersebut.</li>
                                 <li>Di formulir RCA tersedia bantuan <strong>5 Mengapa (5-Why)</strong> dan taksonomi insiden yang sama dengan investigasi sederhana.</li>
                             </ul>
                         </div>
@@ -229,6 +230,7 @@
                                 <li>Isi <strong>jumlah staf per unit</strong> pada periode tersebut agar tingkat respons dapat dihitung.</li>
                                 <li>Pegawai mengisi <strong>Kuesioner Budaya</strong> (anonim) dengan memilih unit, profesi, dan lama kerja; data ini dipakai untuk profil responden. Di luar periode yang dibuka, formulir tidak menerima jawaban.</li>
                                 <li>Dasbor menampilkan skor 12 dimensi dan 4 budaya (lapor, adil, fleksibel, belajar), <strong>tingkat respons</strong> per unit, dan <strong>perbandingan antar periode</strong>.</li>
+                                <li><strong>Laporan Hasil Survei lengkap:</strong> pilih <em>satu</em> periode pada filter, klik <strong>Terapkan Filter</strong>, lalu <strong>Susun Laporan Lengkap</strong>. Pilih cakupan seluruh rumah sakit atau satu unit. Semua angka dihitung ulang dari jawaban survei; narasi (kata pengantar, pembahasan tiap dimensi, kesimpulan, saran) diisi otomatis atau disusun AI, lalu dapat disunting dan disimpan. Unduh dokumen Word berisi sampul, kata pengantar, ringkasan eksekutif, Bab I&ndash;VI, lembar pengesahan, dan lampiran.</li>
                             </ol>
                         </div>
 
@@ -326,10 +328,18 @@
 
                             <div class="sub-chapter">6. Tutup Tahun</div>
                             <ol>
-                                <li>Buka <strong>Setup Sistem &rarr; Backup & Tutup Tahun</strong>.</li>
-                                <li><strong>Wajib</strong> unduh cadangan CSV semua tabel terlebih dahulu.</li>
+                                <li>Buka <strong>Setup Sistem &rarr; Backup &amp; Database</strong>.</li>
+                                <li>Sebelum diproses, sistem otomatis mengunduh <strong>Arsip Excel</strong> tahun tersebut (seluruh data mentah). Simpan berkas itu di tempat aman.</li>
                                 <li>Pilih tahun lalu, lalu jalankan <strong>Tutup Tahun</strong>. Rekap numerator, denominator, dan capaian disimpan ke arsip sebelum data harian dihapus, sehingga dasbor tahun lalu tetap dapat dibuka.</li>
                             </ol>
+
+                            <div class="sub-chapter">6a. Arsip Excel &amp; backup database</div>
+                            <ul>
+                                <li><strong>Arsip Excel</strong> (Backup &amp; Database &rarr; Arsip Lengkap Satu Tahun): satu berkas berisi data mutu per formulir, capaian indikator, insiden &amp; tindak lanjut, risiko, profil risiko, supervisi, PDSA, FMEA, validasi, dan survei budaya untuk tahun yang dipilih. Untuk dibaca dan diolah, bukan untuk memulihkan database.</li>
+                                <li><strong>Backup database</strong> berjalan otomatis (bawaan: tiap tanggal 1) ke folder Google Drive RS, mencakup semua tabel; disimpan 12 backup terakhir + satu per bulan. Folder backup berisi data pasien: <strong>jangan dibagikan</strong>. Bila backup gagal, pemilik skrip menerima email dari Google.</li>
+                                <li>Lakukan <strong>latihan pemulihan</strong> tiap 3 bulan (mode uji, tidak mengubah apa pun). Prosedur lengkap, termasuk pemulihan saat bencana: <code>alat/BACKUP.md</code>.</li>
+                                <li>Setiap kali admin teknis menjalankan migrasi database baru, jalankan juga workflow GitHub <strong>Perbarui skema database</strong> agar struktur database di repo tetap terbaru.</li>
+                            </ul>
 
                             <div class="sub-chapter">7. Laporan terintegrasi (triwulan, semester, tahunan)</div>
                             <ol>
@@ -350,8 +360,8 @@
         </div>
     </div>
 
-    <script src="config.js?v=20261214"></script>
-    <script src="auth.js?v=20261005b"></script>
+    <script src="config.js?v=20261214b"></script>
+    <script src="auth.js?v=20261214"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="components.js?v=20261214c"></script>
 

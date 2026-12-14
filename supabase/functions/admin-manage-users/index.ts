@@ -14,10 +14,6 @@
 //   delete  {id}
 //   reset_password_default {id}  -> password = PASSWORD_DEFAULT ("muturssa"),
 //                                   akun ditandai wajib ganti password
-//   migrasi_legacy {domain, jalankan}
-//                                -> pindahkan akun dari tabel lama `users`
-//                                   ke Supabase Auth + profiles. jalankan=false
-//                                   hanya pratinjau (tidak mengubah apa pun).
 //
 // Aksi untuk SEMUA pengguna login (bukan hanya admin):
 //   ganti_password_sendiri {password_lama, password_baru}
@@ -30,8 +26,21 @@
 
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 
+// CORS: hanya asal aplikasi yang boleh memanggil dari browser (bisa diubah lewat secret ASAL_DIIZINKAN)
+const ASAL = (Deno.env.get("ASAL_DIIZINKAN") ?? "https://muturssa.github.io,http://127.0.0.1:5500,http://localhost:5500")
+  .split(",").map((s) => s.trim()).filter(Boolean);
+function denganCors(tangani: (req: Request) => Promise<Response>) {
+  return async (req: Request) => {
+    const res = await tangani(req);
+    const asal = req.headers.get("origin") ?? "";
+    res.headers.set("Access-Control-Allow-Origin", ASAL.includes(asal) ? asal : ASAL[0]);
+    res.headers.set("Vary", "Origin");
+    return res;
+  };
+}
+
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*", // ganti ke domain aplikasi Anda setelah deploy
+  "Access-Control-Allow-Origin": ASAL[0],
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -54,7 +63,7 @@ class HttpError extends Error {
   }
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(denganCors(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return jsonResponse({ error: "Method tidak diizinkan." }, 405);
 
@@ -89,8 +98,6 @@ Deno.serve(async (req: Request) => {
       case "reset_password_default":
         await resetPasswordDefault(admin, body, pemanggil.id);
         return jsonResponse({ ok: true, password_default: PASSWORD_DEFAULT }, 200);
-      case "migrasi_legacy":
-        return jsonResponse(await migrasiLegacy(admin, body), 200);
       default:
         throw new HttpError(400, "Aksi tidak dikenali.");
     }
@@ -99,7 +106,7 @@ Deno.serve(async (req: Request) => {
     console.error(err);
     return jsonResponse({ error: "Terjadi kesalahan internal server." }, 500);
   }
-});
+}));
 
 // ---------------------------------------------------------------------
 // Otorisasi
@@ -326,107 +333,6 @@ async function gantiPasswordSendiri(
   const { error: errFlag } = await admin
     .from("profiles").update({ wajib_ganti_password: false }).eq("id", user.id);
   if (errFlag && !/wajib_ganti_password/.test(errFlag.message)) throw new HttpError(400, errFlag.message);
-}
-
-// ---------------------------------------------------------------------
-// Migrasi satu kali: tabel lama `users` -> Supabase Auth + profiles
-// ---------------------------------------------------------------------
-// - Password lama (teks biasa) dipakai apa adanya lalu di-hash oleh Supabase,
-//   jadi staf tetap login dengan password yang sama.
-// - Username tanpa '@' diubah menjadi email: username@<domain>.
-// - Akun yang emailnya sudah ada di Auth dilewati (aman dijalankan ulang).
-// - Password kosong / < 6 karakter (batas minimum Supabase) diganti password
-//   acak dan ditandai "perlu reset".
-// - Tabel `users` TIDAK diubah/dihapus di sini. Hapus manual setelah yakin.
-async function migrasiLegacy(admin: SupabaseClient, body: Record<string, unknown>) {
-  const domain = (typeof body.domain === "string" ? body.domain.trim().toLowerCase() : "").replace(/^@/, "");
-  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) {
-    throw new HttpError(400, "Domain email tidak valid (contoh: rs.local atau rssa.go.id).");
-  }
-  const jalankan = body.jalankan === true;
-
-  const { data: lama, error } = await admin.from("users").select("*");
-  if (error) throw new HttpError(400, "Gagal membaca tabel users: " + error.message);
-
-  const emailTerdaftar = new Set<string>();
-  for (let page = 1; ; page++) {
-    const { data, error: e } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
-    if (e) throw e;
-    data.users.forEach((u) => u.email && emailTerdaftar.add(u.email.toLowerCase()));
-    if (data.users.length < 1000) break;
-  }
-
-  const { data: roles } = await admin.from("role_permissions").select("role");
-  const roleValid = new Set((roles ?? []).map((r: { role: string }) => r.role));
-
-  const hasil: Array<Record<string, string>> = [];
-  const emailDiBatchIni = new Set<string>();
-
-  for (const u of (lama ?? []) as Record<string, unknown>[]) {
-    const username = String(u.username ?? "").trim().toLowerCase();
-    const baris: Record<string, string> = {
-      username,
-      nama: String(u.nama_lengkap ?? ""),
-      email: "",
-      hasil: "",
-      catatan: "",
-    };
-    hasil.push(baris);
-
-    if (!username) { baris.hasil = "dilewati"; baris.catatan = "username kosong"; continue; }
-
-    const email = username.includes("@") ? username : `${username.replace(/\s+/g, ".")}@${domain}`;
-    baris.email = email;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { baris.hasil = "dilewati"; baris.catatan = "email hasil konversi tidak valid"; continue; }
-    if (emailTerdaftar.has(email) || emailDiBatchIni.has(email)) { baris.hasil = "dilewati"; baris.catatan = "email sudah ada di Auth"; continue; }
-    emailDiBatchIni.add(email);
-
-    const catatan: string[] = [];
-    let password = typeof u.password === "string" ? u.password : String(u.password ?? "");
-    if (password.length < 6) {
-      password = crypto.randomUUID();
-      catatan.push("password lama tidak memenuhi syarat → PERLU RESET via Edit");
-    }
-    const role = String(u.role ?? "").trim();
-    if (!roleValid.has(role)) catatan.push(`role "${role}" tidak ada di role_permissions`);
-    const statusMentah = String(u.status ?? "").trim().toLowerCase();
-    const status = statusMentah === "aktif" ? "Aktif" : "Nonaktif";
-    const unit_kerja = String(u.unit_kerja ?? u.unit ?? "").trim();
-    if (!unit_kerja) catatan.push("unit kerja kosong");
-    baris.catatan = catatan.join("; ");
-
-    if (!jalankan) { baris.hasil = "akan dibuat"; continue; }
-
-    const { data: dibuat, error: errBuat } = await admin.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-      ban_duration: status === "Nonaktif" ? BAN_SELAMANYA : "none",
-    });
-    if (errBuat || !dibuat.user) { baris.hasil = "GAGAL"; baris.catatan = errBuat?.message ?? "tidak diketahui"; continue; }
-
-    const { error: errProfil } = await admin.from("profiles").upsert({
-      id: dibuat.user.id,
-      email,
-      nama_lengkap: String(u.nama_lengkap ?? "").trim() || username,
-      role,
-      unit_kerja,
-      status,
-    });
-    if (errProfil) {
-      await admin.auth.admin.deleteUser(dibuat.user.id);
-      baris.hasil = "GAGAL";
-      baris.catatan = "profil: " + errProfil.message;
-      continue;
-    }
-    baris.hasil = "dibuat";
-  }
-
-  const ringkasan = hasil.reduce<Record<string, number>>((acc, b) => {
-    acc[b.hasil] = (acc[b.hasil] ?? 0) + 1;
-    return acc;
-  }, {});
-  return { jalankan, domain, total: hasil.length, ringkasan, hasil };
 }
 
 // ---------------------------------------------------------------------
