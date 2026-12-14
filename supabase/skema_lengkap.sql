@@ -220,6 +220,32 @@ $$;
 
 
 --
+-- Name: _notifikasi_panggil(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._notifikasi_panggil(p jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare v_url text; v_aktif boolean; v_token text;
+begin
+  select url_fungsi, (wa_aktif or email_aktif) into v_url, v_aktif
+    from public.pengaturan_notifikasi where id = 1;
+  if not coalesce(v_aktif, false) or coalesce(v_url, '') = '' then return; end if;
+  select decrypted_secret into v_token from vault.decrypted_secrets where name = 'notifikasi_token';
+  if v_token is null then return; end if;
+  perform net.http_post(
+    url := v_url,
+    body := p,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-notifikasi-token', v_token),
+    timeout_milliseconds := 20000);
+exception when others then
+  -- Notifikasi tidak boleh menggagalkan penyimpanan laporan
+  raise warning 'Notifikasi tidak dijadwalkan: %', sqlerrm;
+end $$;
+
+
+--
 -- Name: akses_kolom_ikut_ganti_nama_unit(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -974,6 +1000,22 @@ CREATE FUNCTION public.isi_pengubah_laporan_survei() RETURNS trigger
 begin
   new.diperbarui_oleh := coalesce((select nama_lengkap from public.profiles where id = auth.uid()), 'sistem');
   new.diperbarui_pada := now();
+  return new;
+end $$;
+
+
+--
+-- Name: isi_pengubah_notifikasi(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.isi_pengubah_notifikasi() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  new.id := 1;
+  new.diperbarui_pada := now();
+  new.diperbarui_oleh := coalesce((select nama_lengkap from public.profiles where id = auth.uid()), new.diperbarui_oleh);
   return new;
 end $$;
 
@@ -2151,6 +2193,36 @@ $$;
 
 
 --
+-- Name: notif_insiden_baru(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.notif_insiden_baru() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  perform public._notifikasi_panggil(jsonb_build_object('kejadian', 'insiden_baru', 'id', new.id_insiden));
+  return null;
+end $$;
+
+
+--
+-- Name: notif_risiko_diajukan(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.notif_risiko_diajukan() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if new.status = 'diajukan' and (tg_op = 'INSERT' or old.status is distinct from 'diajukan') then
+    perform public._notifikasi_panggil(jsonb_build_object('kejadian', 'risiko_diajukan', 'id', new.id_risiko));
+  end if;
+  return null;
+end $$;
+
+
+--
 -- Name: pemakaian_unit(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3237,6 +3309,44 @@ CREATE TABLE public.master_unit (
 
 
 --
+-- Name: notifikasi_log; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.notifikasi_log (
+    id bigint NOT NULL,
+    waktu timestamp with time zone DEFAULT now() NOT NULL,
+    kejadian text NOT NULL,
+    ref text,
+    saluran text NOT NULL,
+    tujuan text,
+    status text NOT NULL,
+    keterangan text,
+    uji boolean DEFAULT false NOT NULL,
+    CONSTRAINT notifikasi_log_saluran_check CHECK ((saluran = ANY (ARRAY['wa'::text, 'email'::text, '-'::text]))),
+    CONSTRAINT notifikasi_log_status_check CHECK ((status = ANY (ARRAY['terkirim'::text, 'gagal'::text, 'dilewati'::text])))
+);
+
+
+--
+-- Name: notifikasi_log_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.notifikasi_log_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: notifikasi_log_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.notifikasi_log_id_seq OWNED BY public.notifikasi_log.id;
+
+
+--
 -- Name: pengaturan_institusi; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3262,6 +3372,28 @@ CREATE TABLE public.pengaturan_institusi (
     dinas_induk text DEFAULT 'Dinas Kesehatan'::text,
     CONSTRAINT pengaturan_institusi_id_check CHECK ((id = 1)),
     CONSTRAINT pengaturan_institusi_logo_data_check CHECK (((logo_data IS NULL) OR ((logo_data ~~ 'data:image/%'::text) AND (length(logo_data) <= 600000))))
+);
+
+
+--
+-- Name: pengaturan_notifikasi; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.pengaturan_notifikasi (
+    id integer DEFAULT 1 NOT NULL,
+    wa_aktif boolean DEFAULT false NOT NULL,
+    email_aktif boolean DEFAULT false NOT NULL,
+    wa_grup jsonb DEFAULT '{"pic": {"id": "", "nama": ""}, "komite": {"id": "", "nama": ""}}'::jsonb NOT NULL,
+    email_penerima jsonb DEFAULT '{"pic": [], "komite": []}'::jsonb NOT NULL,
+    aturan jsonb DEFAULT '{"belum_lapor": {"wa": "pic", "email": "pic"}, "insiden_baru": {"wa": "komite", "email": "komite"}, "risiko_diajukan": {"wa": "komite", "email": "komite"}, "tindak_lanjut_terlambat": {"wa": "komite", "email": "komite"}}'::jsonb NOT NULL,
+    url_aplikasi text DEFAULT 'https://muturssa.github.io/'::text NOT NULL,
+    url_fungsi text DEFAULT 'https://ewosnpbpwkwxktakpibn.supabase.co/functions/v1/kirim-notifikasi'::text NOT NULL,
+    diperbarui_oleh text,
+    diperbarui_pada timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT pengaturan_notifikasi_check CHECK (((jsonb_typeof(wa_grup) = 'object'::text) AND (jsonb_typeof(email_penerima) = 'object'::text) AND (jsonb_typeof(aturan) = 'object'::text))),
+    CONSTRAINT pengaturan_notifikasi_check1 CHECK (((url_aplikasi ~ '^https?://'::text) AND (url_fungsi ~ '^https://'::text))),
+    CONSTRAINT pengaturan_notifikasi_email_penerima_check CHECK ((length((email_penerima)::text) <= 5000)),
+    CONSTRAINT pengaturan_notifikasi_id_check CHECK ((id = 1))
 );
 
 
@@ -3625,6 +3757,13 @@ ALTER TABLE ONLY public.cadangan_kontrol_risiko ALTER COLUMN id SET DEFAULT next
 
 
 --
+-- Name: notifikasi_log id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notifikasi_log ALTER COLUMN id SET DEFAULT nextval('public.notifikasi_log_id_seq'::regclass);
+
+
+--
 -- Name: arsip_capaian_mutu arsip_capaian_mutu_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3809,11 +3948,27 @@ ALTER TABLE ONLY public.master_unit
 
 
 --
+-- Name: notifikasi_log notifikasi_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notifikasi_log
+    ADD CONSTRAINT notifikasi_log_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: pengaturan_institusi pengaturan_institusi_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.pengaturan_institusi
     ADD CONSTRAINT pengaturan_institusi_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: pengaturan_notifikasi pengaturan_notifikasi_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pengaturan_notifikasi
+    ADD CONSTRAINT pengaturan_notifikasi_pkey PRIMARY KEY (id);
 
 
 --
@@ -4159,6 +4314,20 @@ CREATE INDEX master_indikator_versi_idx ON public.master_indikator_versi USING b
 
 
 --
+-- Name: notifikasi_log_ref_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX notifikasi_log_ref_idx ON public.notifikasi_log USING btree (kejadian, ref, saluran) WHERE (status = 'terkirim'::text);
+
+
+--
+-- Name: notifikasi_log_waktu_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX notifikasi_log_waktu_idx ON public.notifikasi_log USING btree (waktu DESC);
+
+
+--
 -- Name: profiles_role_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4355,6 +4524,13 @@ CREATE TRIGGER audit_pengaturan_institusi AFTER UPDATE ON public.pengaturan_inst
 
 
 --
+-- Name: pengaturan_notifikasi audit_pengaturan_notifikasi; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER audit_pengaturan_notifikasi AFTER UPDATE ON public.pengaturan_notifikasi FOR EACH ROW EXECUTE FUNCTION public.audit_catat('id');
+
+
+--
 -- Name: profil_risiko_item audit_profil_risiko_item; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -4488,6 +4664,13 @@ CREATE TRIGGER isi_pengubah_laporan_survei BEFORE INSERT OR UPDATE ON public.sur
 
 
 --
+-- Name: pengaturan_notifikasi isi_pengubah_notifikasi; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER isi_pengubah_notifikasi BEFORE UPDATE ON public.pengaturan_notifikasi FOR EACH ROW EXECUTE FUNCTION public.isi_pengubah_notifikasi();
+
+
+--
 -- Name: kunci_periode_mutu isi_pengunci_periode; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -4618,6 +4801,20 @@ CREATE TRIGGER jaga_validasi_selesai BEFORE INSERT OR DELETE OR UPDATE ON public
 --
 
 CREATE TRIGGER jaga_validasi_selesai BEFORE DELETE OR UPDATE ON public.validasi_sesi FOR EACH ROW EXECUTE FUNCTION public.jaga_validasi_selesai();
+
+
+--
+-- Name: data_insiden notif_insiden_baru; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER notif_insiden_baru AFTER INSERT ON public.data_insiden FOR EACH ROW EXECUTE FUNCTION public.notif_insiden_baru();
+
+
+--
+-- Name: data_risiko notif_risiko_diajukan; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER notif_risiko_diajukan AFTER INSERT OR UPDATE OF status ON public.data_risiko FOR EACH ROW EXECUTE FUNCTION public.notif_risiko_diajukan();
 
 
 --
@@ -5078,6 +5275,33 @@ CREATE POLICY mutu_harian_update ON public.data_mutu_harian FOR UPDATE TO authen
 
 
 --
+-- Name: notifikasi_log; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.notifikasi_log ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: notifikasi_log notifikasi_log_baca; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY notifikasi_log_baca ON public.notifikasi_log FOR SELECT TO authenticated USING (( SELECT public.mutu_is_admin() AS mutu_is_admin));
+
+
+--
+-- Name: pengaturan_notifikasi notifikasi_pengaturan_baca; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY notifikasi_pengaturan_baca ON public.pengaturan_notifikasi FOR SELECT TO authenticated USING (( SELECT public.mutu_is_admin() AS mutu_is_admin));
+
+
+--
+-- Name: pengaturan_notifikasi notifikasi_pengaturan_ubah; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY notifikasi_pengaturan_ubah ON public.pengaturan_notifikasi FOR UPDATE TO authenticated USING (( SELECT public.mutu_is_admin() AS mutu_is_admin)) WITH CHECK (( SELECT public.mutu_is_admin() AS mutu_is_admin));
+
+
+--
 -- Name: data_pdsa pdsa_per_unit; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -5089,6 +5313,12 @@ CREATE POLICY pdsa_per_unit ON public.data_pdsa TO authenticated USING ((( SELEC
 --
 
 ALTER TABLE public.pengaturan_institusi ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: pengaturan_notifikasi; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.pengaturan_notifikasi ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: survei_budaya_periode periode_survei_baca; Type: POLICY; Schema: public; Owner: -
@@ -5509,6 +5739,14 @@ GRANT ALL ON FUNCTION public._mutu_kolom_unit() TO service_role;
 
 
 --
+-- Name: FUNCTION _notifikasi_panggil(p jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public._notifikasi_panggil(p jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._notifikasi_panggil(p jsonb) TO service_role;
+
+
+--
 -- Name: FUNCTION akses_kolom_ikut_ganti_nama_unit(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -5685,6 +5923,15 @@ GRANT ALL ON FUNCTION public.isi_pembuat_periode_survei() TO service_role;
 GRANT ALL ON FUNCTION public.isi_pengubah_laporan_survei() TO anon;
 GRANT ALL ON FUNCTION public.isi_pengubah_laporan_survei() TO authenticated;
 GRANT ALL ON FUNCTION public.isi_pengubah_laporan_survei() TO service_role;
+
+
+--
+-- Name: FUNCTION isi_pengubah_notifikasi(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.isi_pengubah_notifikasi() TO anon;
+GRANT ALL ON FUNCTION public.isi_pengubah_notifikasi() TO authenticated;
+GRANT ALL ON FUNCTION public.isi_pengubah_notifikasi() TO service_role;
 
 
 --
@@ -6095,6 +6342,24 @@ GRANT ALL ON FUNCTION public.nilai_kolom_mutu(p_id_form text, p_kolom integer, p
 
 
 --
+-- Name: FUNCTION notif_insiden_baru(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.notif_insiden_baru() TO anon;
+GRANT ALL ON FUNCTION public.notif_insiden_baru() TO authenticated;
+GRANT ALL ON FUNCTION public.notif_insiden_baru() TO service_role;
+
+
+--
+-- Name: FUNCTION notif_risiko_diajukan(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.notif_risiko_diajukan() TO anon;
+GRANT ALL ON FUNCTION public.notif_risiko_diajukan() TO authenticated;
+GRANT ALL ON FUNCTION public.notif_risiko_diajukan() TO service_role;
+
+
+--
 -- Name: FUNCTION pemakaian_unit(p_nama text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -6442,11 +6707,36 @@ GRANT ALL ON TABLE public.master_unit TO service_role;
 
 
 --
+-- Name: TABLE notifikasi_log; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.notifikasi_log TO authenticated;
+GRANT ALL ON TABLE public.notifikasi_log TO service_role;
+
+
+--
+-- Name: SEQUENCE notifikasi_log_id_seq; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON SEQUENCE public.notifikasi_log_id_seq TO anon;
+GRANT ALL ON SEQUENCE public.notifikasi_log_id_seq TO authenticated;
+GRANT ALL ON SEQUENCE public.notifikasi_log_id_seq TO service_role;
+
+
+--
 -- Name: TABLE pengaturan_institusi; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT ALL ON TABLE public.pengaturan_institusi TO authenticated;
 GRANT ALL ON TABLE public.pengaturan_institusi TO service_role;
+
+
+--
+-- Name: TABLE pengaturan_notifikasi; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.pengaturan_notifikasi TO authenticated;
+GRANT ALL ON TABLE public.pengaturan_notifikasi TO service_role;
 
 
 --
