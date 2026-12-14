@@ -160,6 +160,7 @@ function loadNavigation() {
     ].join('');
     const isiKomite = [
         tautanAdmin('validasi_mutu.html', 'menu-validasi', 'fa-check-double', 'Validasi Data Mutu', 'text-danger'),
+        tautanAdmin('supervisi_pmkp.html', 'menu-supervisi-pmkp', 'fa-user-check', 'Ceklis Supervisi PMKP', 'text-danger'),
         isAdmin ? tautanAdmin('daftar_pdsa.html', 'menu-daftar-pdsa', 'fa-tasks', 'Pemantauan PDSA', 'text-danger') : '',
         tautanAdmin('daftar_insiden.html', 'menu-daftar-ikp', 'fa-table', 'Daftar Insiden (IKP)', 'text-danger', 'mt-1'),
         tautanAdmin('dasbor_budaya.html', 'menu-dasbor-budaya', 'fa-spider', 'Analitik Budaya', 'text-danger', 'mt-1'),
@@ -269,6 +270,7 @@ function loadNavigation() {
     else if (page === 'analisis_sederhana.html' || page === 'analisis_rca.html') { document.getElementById('menu-daftar-ikp')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
     else if (page === 'dasbor_budaya.html') { document.getElementById('menu-dasbor-budaya')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
     else if (page === 'dasbor_risiko.html') { document.getElementById('menu-dasbor-risiko')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
+    else if (page === 'supervisi_pmkp.html') { document.getElementById('menu-supervisi-pmkp')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
     else if (page === 'ceklis_supervisi.html') { document.getElementById('menu-ceklis-supervisi')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
     else if (page === 'profil_risiko_rs.html') { document.getElementById('menu-profil-risiko')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
     else if (page === 'daftar_fmea.html' || page === 'fmea_builder.html') { document.getElementById('menu-daftar-fmea')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }

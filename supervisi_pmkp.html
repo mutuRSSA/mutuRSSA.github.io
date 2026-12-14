@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ceklis Supervisi PMKP - SIM PMKP</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        body { background-color: #f4f6f9; padding-top: 80px; padding-bottom: 40px; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        .card-custom { box-shadow: 0 4px 6px rgba(0,0,0,.05); border-radius: 10px; background: #fff; border: none; }
+        .stat { border-radius: 10px; padding: 14px 16px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.05); height: 100%; }
+        .stat .angka { font-size: 1.7rem; font-weight: 800; line-height: 1.1; }
+        .stat .label { font-size: .75rem; color: #6c757d; text-transform: uppercase; letter-spacing: .3px; }
+        .table-custom th { background-color: #2c3e50; color: white; vertical-align: middle; font-size: 0.8rem; }
+        .table-custom td { vertical-align: middle; font-size: 0.85rem; }
+        .nav-pills .nav-link { color: #495057; font-weight: 600; }
+        .nav-pills .nav-link.active { background-color: #0d6efd; }
+        .k-hijau { background: #d1e7dd !important; color: #0f5132; }
+        .k-kuning { background: #fff3cd !important; color: #664d03; }
+        .k-merah { background: #f8d7da !important; color: #842029; }
+        .lencana-k { display: inline-block; min-width: 58px; text-align: center; border-radius: 6px; padding: 2px 6px; font-weight: 700; font-size: .8rem; }
+        /* Isi supervisi */
+        .unsur { border-top: 1px solid #e9ecef; padding: 12px 4px; }
+        .unsur:first-child { border-top: none; }
+        .unsur.tidak { background: #fff5f5; }
+        .unsur.sub > .row > div:first-child { padding-left: 34px; }
+        .no-unsur { display: inline-block; min-width: 26px; height: 26px; line-height: 26px; text-align: center; border-radius: 50%; background: #2c3e50; color: #fff; font-weight: 700; font-size: .8rem; margin-right: 8px; }
+        .unsur.sub .no-unsur { background: #adb5bd; min-width: 18px; height: 18px; line-height: 18px; font-size: .65rem; }
+        .teks-unsur { font-weight: 600; font-size: .95rem; }
+        .btn-nilai { min-width: 84px; font-weight: 600; }
+        .unsur textarea, .unsur input { font-size: .85rem; }
+        .unsur textarea { resize: vertical; }
+        .wajib-isi { border-color: #dc3545 !important; box-shadow: 0 0 0 .15rem rgba(220,53,69,.15); }
+        .data-app { font-size: .78rem; background: #f1f6ff; border-left: 3px solid #0d6efd; border-radius: 4px; padding: 5px 8px; margin-top: 6px; }
+        .data-app.perhatian { background: #fff8e6; border-left-color: #f0ad4e; }
+        .data-app.baik { background: #eefaf2; border-left-color: #198754; }
+        .data-app details summary { cursor: pointer; color: #0d6efd; }
+        .data-app ul { margin: 4px 0 0; padding-left: 18px; }
+        .chip { font-size: .72rem; border: 1px solid #ced4da; border-radius: 12px; padding: 1px 8px; background: #fff; margin: 2px 2px 0 0; cursor: pointer; }
+        .chip:hover { background: #e9ecef; }
+        #indikatorSimpan { font-size: .8rem; }
+        .sticky-progres { position: sticky; top: 64px; z-index: 5; }
+        .matriks td, .matriks th { text-align: center; font-size: .8rem; padding: 4px 5px; vertical-align: middle; }
+        .matriks td:first-child, .matriks th:first-child { text-align: left; }
+        .matriks tr.belum-sup td { color: #adb5bd; }
+        .sel-ya { background: #d1e7dd; color: #0f5132; font-weight: 700; }
+        .sel-tidak { background: #f8d7da; color: #842029; font-weight: 700; }
+        .daftar-pilih { max-height: 260px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 6px; padding: 6px 10px; text-align: left; }
+        .tabel-butir td { vertical-align: middle; font-size: .85rem; }
+        .tabel-butir input, .tabel-butir select { font-size: .85rem; }
+
+        /* ===== Dokumen cetak (dibangun skrip, dicetak lewat window.print) ===== */
+        #dokumenCetak { display: none; }
+        @page { size: A4 portrait; margin: 12mm 14mm 14mm; }
+        @media print {
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
+            body.mode-cetak > *:not(#dokumenCetak) { display: none !important; }
+            body.mode-cetak #dokumenCetak { display: block !important; }
+            body:not(.mode-cetak) #navbar-container, body:not(.mode-cetak) #sidebar-container, body:not(.mode-cetak) .d-print-none,
+            body:not(.mode-cetak) .btn, body:not(.mode-cetak) .modal { display: none !important; }
+        }
+        #dokumenCetak { font-family: 'Times New Roman', Times, serif; font-size: 10.5pt; color: #000; line-height: 1.3; }
+        #dokumenCetak .ck-lembar { break-after: page; }
+        #dokumenCetak .ck-lembar:last-child { break-after: auto; }
+        #dokumenCetak .ck-judul { text-align: center; font-weight: 700; font-size: 12pt; margin: 4px 0 12px; line-height: 1.35; }
+        #dokumenCetak .ck-id { border-collapse: collapse; margin: 0 0 10px 40px; }
+        #dokumenCetak .ck-id td { padding: 1px 6px 1px 0; vertical-align: top; }
+        #dokumenCetak .ck-id td.lbl { width: 110px; }
+        #dokumenCetak table.ck { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        #dokumenCetak table.ck th, #dokumenCetak table.ck td { border: 1px solid #000; padding: 2px 5px; vertical-align: top; }
+        #dokumenCetak table.ck thead th { text-align: center; vertical-align: middle; font-weight: 700; }
+        #dokumenCetak table.ck thead { display: table-header-group; }
+        #dokumenCetak table.ck tr { break-inside: avoid; page-break-inside: avoid; }
+        #dokumenCetak table.ck td.tengah { text-align: center; }
+        #dokumenCetak table.ck tr.isi-kosong td { height: 10mm; }
+        #dokumenCetak .ck-kotak { white-space: nowrap; line-height: 1.5; }
+        #dokumenCetak .ck-titik { margin-top: 4px; line-height: 1.7; }
+        #dokumenCetak .ck-ringkas { margin: 0 0 8px; font-size: 10pt; }
+        #dokumenCetak .ck-catatan { border: 1px solid #000; min-height: 16mm; padding: 4px 6px; margin-top: 8px; break-inside: avoid; font-size: 10pt; }
+        #dokumenCetak .ck-ttd { width: 100%; border-collapse: collapse; margin-top: 10px; break-inside: avoid; page-break-inside: avoid; text-align: center; }
+        #dokumenCetak .ck-ttd td { width: 50%; vertical-align: top; padding: 2px 8px; }
+        #dokumenCetak .ck-ttd .ruang { height: 13mm; }
+        #dokumenCetak table.rk { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+        #dokumenCetak table.rk th, #dokumenCetak table.rk td { border: 1px solid #000; padding: 2px 3px; font-size: 8pt; vertical-align: top; font-family: Arial, sans-serif; }
+        #dokumenCetak table.rk th { background: #d9d9d9; }
+        #dokumenCetak h3.rk { font-size: 10.5pt; margin: 10px 0 4px; }
+    </style>
+</head>
+<body>
+    <div id="navbar-container"></div>
+    <div id="sidebar-container"></div>
+
+    <div class="container-fluid px-3 px-md-4" style="max-width: 1400px;" id="halaman">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+                <h4 class="fw-bold mb-1"><i class="fas fa-user-check text-primary me-2"></i> Ceklis Supervisi PMKP</h4>
+                <p class="text-muted small mb-0">Supervisi Komite Mutu ke unit tentang pengelolaan indikator mutu: kamus indikator, PIC mutu, pengumpulan &amp; pelaporan data, dan sosialisasi capaian. Data aplikasi unit ditampilkan sebagai bahan bantu penilaian.</p>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-outline-secondary btn-sm fw-bold" onclick="kelolaButir()"><i class="fas fa-list-ol me-1"></i> Kelola unsur ceklis</button>
+                <button class="btn btn-outline-secondary btn-sm fw-bold" onclick="bukaCetakKosong()"><i class="fas fa-print me-1"></i> Cetak ceklis kosong</button>
+                <button class="btn btn-primary btn-sm fw-bold" onclick="supervisiBaru()"><i class="fas fa-plus me-1"></i> Supervisi baru</button>
+            </div>
+        </div>
+
+        <div id="infoMuat" class="text-center text-muted py-5"><i class="fas fa-spinner fa-spin me-2"></i> Memuat data supervisi...</div>
+
+        <!-- ================= TAMPILAN UTAMA (tab) ================= -->
+        <div id="panelUtama" class="d-none">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <ul class="nav nav-pills gap-1" role="tablist">
+                    <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tabDaftar" type="button"><i class="fas fa-list me-1"></i> Daftar Supervisi</button></li>
+                    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tabRekap" type="button" id="tombolTabRekap"><i class="fas fa-chart-bar me-1"></i> Rekap &amp; Tindak Lanjut</button></li>
+                </ul>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="small fw-bold mb-0">Tahun</label>
+                    <select id="pilihTahun" class="form-select form-select-sm" style="width: 100px;" onchange="gantiTahun()"></select>
+                </div>
+            </div>
+
+            <div class="tab-content">
+                <div class="tab-pane fade show active" id="tabDaftar">
+                    <div class="card-custom p-3">
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-5"><select id="fUnit" class="form-select form-select-sm" onchange="renderDaftar()"></select></div>
+                            <div class="col-md-3"><select id="fStatus" class="form-select form-select-sm" onchange="renderDaftar()">
+                                <option value="">Semua status</option><option value="draft">Draf</option><option value="selesai">Selesai</option></select></div>
+                            <div class="col-md-4 text-md-end small text-muted pt-1" id="jmlDaftar"></div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover table-custom mb-0">
+                                <thead><tr><th>Tanggal / Jam</th><th>Unit</th><th>Petugas supervisi</th><th>PJ unit</th><th class="text-center">Kepatuhan</th><th class="text-center">Tidak</th><th class="text-center">Status</th><th class="text-center d-print-none" style="width: 170px;">Aksi</th></tr></thead>
+                                <tbody id="badanDaftar"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tab-pane fade" id="tabRekap">
+                    <div class="card-custom p-3 mb-3">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-3"><label class="small fw-bold">Periode</label><select id="rPeriode" class="form-select form-select-sm" onchange="renderRekap()">
+                                <option value="th">Setahun</option><option value="s1">Semester I</option><option value="s2">Semester II</option>
+                                <option value="tw1">Triwulan I</option><option value="tw2">Triwulan II</option><option value="tw3">Triwulan III</option><option value="tw4">Triwulan IV</option></select></div>
+                            <div class="col-md-5"><label class="small fw-bold">Unit</label><select id="rUnit" class="form-select form-select-sm" onchange="renderRekap()"></select></div>
+                            <div class="col-md-4 text-md-end"><button class="btn btn-sm btn-outline-secondary fw-bold" onclick="cetakRekap()"><i class="fas fa-print me-1"></i> Cetak rekap</button></div>
+                        </div>
+                    </div>
+                    <div id="isiRekap"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= ISI SUPERVISI ================= -->
+        <div id="panelIsi" class="d-none"></div>
+    </div>
+
+    <!-- Modal cetak ceklis kosong -->
+    <div class="modal fade" id="modalCetak" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title fw-bold"><i class="fas fa-print me-2"></i>Cetak ceklis kosong</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-2">Satu lembar per unit dengan nama unit sudah terisi. Tanpa unit dicentang: satu lembar dengan isian unit kosong.</p>
+                    <input type="search" class="form-control form-control-sm mb-1" placeholder="Cari unit..." oninput="saringUnitCetak(this.value)">
+                    <div class="daftar-pilih mb-2" id="cUnit"></div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-sm btn-link p-0" onclick="centangUnitCetak(true)">Centang yang terlihat</button>
+                        <button class="btn btn-sm btn-link p-0" onclick="centangUnitCetak(false)">Kosongkan</button>
+                    </div>
+                </div>
+                <div class="modal-footer"><button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Batal</button> <button class="btn btn-sm btn-primary fw-bold" onclick="cetakKosong()"><i class="fas fa-print me-1"></i> Cetak</button></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal kelola unsur -->
+    <div class="modal fade" id="modalButir" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title fw-bold"><i class="fas fa-list-ol me-2"></i>Unsur ceklis supervisi PMKP</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <p class="small text-muted">Perubahan berlaku untuk supervisi <b>baru</b>; supervisi yang sudah dibuat memakai salinan unsur saat dibuat. Nomor kosong = sub-unsur tanpa nomor (seperti "Penunjukan PIC Mutu" di formulir). Isi <i>Isian tambahan</i> bila unsur memerlukan keterangan (mis. metode sosialisasi). <i>Data pendukung</i> menampilkan data aplikasi unit saat supervisi.</p>
+                    <div class="table-responsive">
+                        <table class="table table-sm tabel-butir mb-2">
+                            <thead class="table-light"><tr><th style="width:70px">Urut</th><th style="width:70px">No.</th><th>Unsur yang disupervisi / diobservasi</th><th style="width:170px">Isian tambahan</th><th style="width:190px">Data pendukung</th><th style="width:60px" class="text-center">Aktif</th><th style="width:44px"></th></tr></thead>
+                            <tbody id="badanButir"></tbody>
+                        </table>
+                    </div>
+                    <button class="btn btn-sm btn-outline-primary" onclick="tambahButir()"><i class="fas fa-plus me-1"></i> Tambah unsur</button>
+                </div>
+                <div class="modal-footer"><button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Tutup</button> <button class="btn btn-sm btn-primary fw-bold" onclick="simpanButir()"><i class="fas fa-save me-1"></i> Simpan perubahan</button></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="dokumenCetak"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js?v=20261214b"></script>
+    <script src="auth.js?v=20261214"></script>
+    <script src="components.js?v=20261214d"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        const sessionMutu = JSON.parse(localStorage.getItem("sessionMutu")) || {};
+        // Batas pengiriman laporan bulanan: tanggal 5 bulan berikutnya (sama dengan notifikasi "unit belum lapor")
+        const BATAS_TANGGAL_LAPOR = 5;
+        const BULAN_DITINJAU = 3;   // ketepatan & kelengkapan: 3 bulan terakhir yang sudah lewat batas
+        const S = {
+            unit: [],                 // [{ nama, kepala, forms: [id_form] }]
+            butir: [],                // template supervisi_pmkp_butir
+            indikator: [], formAda: new Set(),
+            sesi: [], dinilai: new Map(),
+            tahun: new Date().getFullYear(),
+            aktif: null, hasil: [], saring: 'semua',
+            cacheHasil: new Map(), inst: null
+        };
+        const PERIODE = { th: ['Setahun', 1, 12], s1: ['Semester I', 1, 6], s2: ['Semester II', 7, 12],
+                          tw1: ['Triwulan I', 1, 3], tw2: ['Triwulan II', 4, 6], tw3: ['Triwulan III', 7, 9], tw4: ['Triwulan IV', 10, 12] };
+        const KODE_DATA = {
+            profil: 'Profil indikator unit (Kamus Indikator)',
+            pic: 'Akun aktif / PIC unit',
+            definisi: 'Kelengkapan definisi, numerator, denominator',
+            formulir: 'Formulir pengumpulan data (Form Builder)',
+            kesesuaian: 'Rumus numerator/denominator pada formulir',
+            ketepatan: `Kelengkapan & ketepatan lapor (≤ tgl ${BATAS_TANGGAL_LAPOR})`,
+            validasi: 'Hasil validasi data'
+        };
+        const METODE_SOSIALISASI = ['Rapat unit', 'Briefing / operan', 'Papan informasi / mading', 'Grup WhatsApp', 'Email / surat edaran'];
+        const NAMA_BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+        const hariIni = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+        const tgl = s => s ? new Date(s + (String(s).length === 10 ? 'T00:00:00' : '')).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
+        const tglPanjang = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+        const jam = j => j ? String(j).slice(0, 5) : '';
+        const jamKini = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+        const kelasK = p => p == null ? '' : p >= 90 ? 'k-hijau' : p >= 75 ? 'k-kuning' : 'k-merah';
+        const persen = (a, b) => b ? Math.round(a * 1000 / b) / 10 : null;
+        const fmtP = p => p == null ? '-' : `${String(p).replace('.', ',')}%`;
+        const lencanaK = p => p == null ? '<span class="text-muted small">-</span>' : `<span class="lencana-k ${kelasK(p)}">${fmtP(p)}</span>`;
+        const pesanError = e => esc((e && (e.message || e.details)) || e || 'Terjadi kesalahan');
+        const unitInfo = nama => S.unit.find(u => u.nama === nama) || { nama, kepala: '', forms: [] };
+        const indikatorUnit = nama => { const f = new Set(unitInfo(nama).forms); return S.indikator.filter(i => f.has(i.id_form)); };
+        const isiTeks = v => !!String(v || '').trim();
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (!supabaseClient) return;
+            if (window.gerbangSiap) { try { await window.gerbangSiap; } catch (e) {} }
+            try {
+                await Promise.all([muatDasar(), muatSesi()]);
+                document.getElementById('infoMuat').classList.add('d-none');
+                const id = new URLSearchParams(location.search).get('sesi');
+                if (id) await bukaSesi(id); else tampilUtama();
+            } catch (err) {
+                console.error(err);
+                document.getElementById('infoMuat').innerHTML = `<div class="alert alert-danger">Gagal memuat: ${pesanError(err)}<br><small>Pastikan migrasi <code>20261214190000_supervisi_pmkp.sql</code> sudah dijalankan.</small></div>`;
+            }
+            document.getElementById('tombolTabRekap').addEventListener('shown.bs.tab', renderRekap);
+        });
+
+        // =================================================================
+        // MUAT DATA
+        // =================================================================
+        async function muatDasar() {
+            const [ru, rb, ri, rf, rth] = await Promise.all([
+                supabaseClient.from('master_unit').select('nama_unit, kepala_unit, daftar_form').order('nama_unit'),
+                supabaseClient.from('supervisi_pmkp_butir').select('*').order('urut').order('id'),
+                ambilSemua(() => supabaseClient.from('master_indikator').select('id_indikator, id_form, judul_indikator, kategori_indikator, status_aktif, definisi_operasional, num_teks, den_teks, template_numerator, template_denominator').order('id_indikator')),
+                supabaseClient.from('setup_formulir').select('id_form').order('id_form'),
+                ambilSemua(() => supabaseClient.from('supervisi_pmkp_sesi').select('id, tanggal').order('id'))
+            ]);
+            for (const r of [ru, rb, ri, rf, rth]) if (r.error) throw r.error;
+            S.unit = (ru.data || []).filter(u => u.nama_unit).map(u => ({ nama: u.nama_unit, kepala: (u.kepala_unit || '').trim(),
+                forms: String(u.daftar_form || '').split(',').map(x => x.trim()).filter(Boolean) }));
+            S.butir = rb.data || [];
+            S.indikator = (ri.data || []).filter(i => i.status_aktif !== false && i.id_form);
+            S.formAda = new Set((rf.data || []).map(f => f.id_form));
+
+            const tahunAda = new Set([S.tahun]);
+            (rth.data || []).forEach(s => tahunAda.add(Number(String(s.tanggal).slice(0, 4))));
+            document.getElementById('pilihTahun').innerHTML = [...tahunAda].sort((a, b) => b - a).map(t => `<option value="${t}" ${t === S.tahun ? 'selected' : ''}>${t}</option>`).join('');
+            const opsiUnit = `<option value="">Semua unit</option>` + S.unit.map(u => `<option value="${esc(u.nama)}">${esc(u.nama)}</option>`).join('');
+            document.getElementById('fUnit').innerHTML = opsiUnit;
+            document.getElementById('rUnit').innerHTML = opsiUnit;
+        }
+
+        async function muatSesi() {
+            const th = S.tahun;
+            const r = await ambilSemua(() => supabaseClient.from('supervisi_pmkp_sesi').select('id, unit_kerja, tanggal, jam, petugas, pj_unit, catatan, status, jml_butir, jml_ya, jml_tidak, kepatuhan, dibuat_oleh, dibuat_pada, selesai_pada')
+                .gte('tanggal', `${th}-01-01`).lte('tanggal', `${th}-12-31`).order('tanggal', { ascending: false }).order('id'));
+            if (r.error) throw r.error;
+            S.sesi = r.data || [];
+            S.dinilai = new Map();
+            const draf = S.sesi.filter(s => s.status === 'draft').map(s => s.id);
+            (await hasilUntuk(draf, 'id, id_sesi, hasil')).forEach(h => { if (h.hasil) S.dinilai.set(h.id_sesi, (S.dinilai.get(h.id_sesi) || 0) + 1); });
+        }
+
+        async function hasilUntuk(ids, kolom) {
+            const out = [];
+            for (let i = 0; i < ids.length; i += 60) {
+                const bagian = ids.slice(i, i + 60);
+                out.push(...await ambilSemuaBaris(() => supabaseClient.from('supervisi_pmkp_hasil').select(kolom).in('id_sesi', bagian).order('id')));
+            }
+            return out;
+        }
+
+        window.gantiTahun = async function() {
+            S.tahun = Number(document.getElementById('pilihTahun').value);
+            document.getElementById('badanDaftar').innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin"></i></td></tr>';
+            try { await muatSesi(); } catch (e) { Swal.fire('Gagal memuat', pesanError(e), 'error'); }
+            renderDaftar(); renderRekap();
+        };
+
+        function tampilUtama() {
+            document.getElementById('panelIsi').classList.add('d-none');
+            document.getElementById('panelUtama').classList.remove('d-none');
+            history.replaceState(null, '', location.pathname);
+            S.aktif = null;
+            renderDaftar();
+            if (document.getElementById('tabRekap').classList.contains('active')) renderRekap();
+        }
+
+        // =================================================================
+        // DAFTAR SUPERVISI
+        // =================================================================
+        window.renderDaftar = function() {
+            const fu = document.getElementById('fUnit').value, fs = document.getElementById('fStatus').value;
+            const data = S.sesi.filter(s => (!fu || s.unit_kerja === fu) && (!fs || s.status === fs));
+            document.getElementById('jmlDaftar').textContent = `${data.length} supervisi`;
+            document.getElementById('badanDaftar').innerHTML = data.length ? data.map(s => {
+                const draf = s.status === 'draft';
+                const progres = draf ? `<div class="small text-muted">${S.dinilai.get(s.id) || 0}/${s.jml_butir} dinilai</div>` : lencanaK(s.kepatuhan);
+                return `<tr>
+                    <td class="text-nowrap">${tgl(s.tanggal)}<div class="small text-muted">${jam(s.jam) || ''}</div></td>
+                    <td class="fw-semibold">${esc(s.unit_kerja)}</td>
+                    <td>${esc(s.petugas)}</td>
+                    <td>${esc(s.pj_unit || '-')}</td>
+                    <td class="text-center">${progres}</td>
+                    <td class="text-center">${draf ? '-' : (s.jml_tidak ? `<span class="text-danger fw-bold">${s.jml_tidak}</span>` : '0')}</td>
+                    <td class="text-center">${draf ? '<span class="badge bg-warning text-dark">Draf</span>' : '<span class="badge bg-success">Selesai</span>'}</td>
+                    <td class="text-center text-nowrap">
+                        <button class="btn btn-sm ${draf ? 'btn-primary' : 'btn-outline-primary'}" onclick="bukaSesi('${escJsAttr(s.id)}')">${draf ? '<i class="fas fa-pen me-1"></i>Lanjutkan' : '<i class="fas fa-eye me-1"></i>Lihat'}</button>
+                        <button class="btn btn-sm btn-outline-secondary" title="Cetak" onclick="cetakSesi('${escJsAttr(s.id)}')"><i class="fas fa-print"></i></button>
+                        ${draf ? `<button class="btn btn-sm btn-outline-danger" title="Hapus draf" onclick="hapusSesi('${escJsAttr(s.id)}')"><i class="fas fa-trash"></i></button>` : ''}
+                    </td></tr>`;
+            }).join('') : `<tr><td colspan="8" class="text-center text-muted py-4">Belum ada supervisi pada ${S.tahun}${fu || fs ? ' dengan saringan ini' : ''}. Klik <b>Supervisi baru</b> untuk memulai.</td></tr>`;
+        };
+
+        window.supervisiBaru = async function(unitAwal) {
+            if (!S.unit.length) return Swal.fire('Belum ada unit', 'Daftarkan unit kerja di Pengaturan Unit.', 'info');
+            if (!S.butir.some(b => b.aktif)) return Swal.fire('Belum ada unsur aktif', 'Aktifkan unsur di Kelola unsur ceklis.', 'info');
+            const { value: v } = await Swal.fire({
+                title: 'Supervisi PMKP baru', width: 620, showCancelButton: true, confirmButtonText: 'Mulai supervisi', cancelButtonText: 'Batal', confirmButtonColor: '#0d6efd',
+                html: `<div class="text-start small">
+                    <label class="fw-bold">Unit yang disupervisi</label>
+                    <select id="sb_unit" class="form-select form-select-sm mb-1"><option value="">— pilih unit —</option>
+                        ${S.unit.map(u => { const n = indikatorUnit(u.nama).length; return `<option value="${esc(u.nama)}" ${u.nama === unitAwal ? 'selected' : ''}>${esc(u.nama)}${n ? ` (${n} indikator)` : ' (belum ada indikator)'}</option>`; }).join('')}
+                    </select>
+                    <div id="sb_info" class="text-muted mb-2" style="font-size:.78rem"></div>
+                    <div class="row g-2 mb-2"><div class="col-7"><label class="fw-bold">Tanggal</label><input type="date" id="sb_tgl" class="form-control form-control-sm" value="${hariIni()}"></div>
+                        <div class="col-5"><label class="fw-bold">Jam</label><input type="time" id="sb_jam" class="form-control form-control-sm" value="${jamKini()}"></div></div>
+                    <label class="fw-bold">Petugas supervisi</label><input id="sb_petugas" class="form-control form-control-sm mb-2" value="${esc(sessionMutu.nama_lengkap || '')}">
+                    <label class="fw-bold">PJ unit <span class="fw-normal text-muted">(penanggung jawab yang mendampingi)</span></label><input id="sb_pj" class="form-control form-control-sm" placeholder="mis. Kepala Ruang">
+                    <div class="text-muted mt-2" style="font-size:.78rem">Unsur ceklis: ${S.butir.filter(b => b.aktif).length} unsur aktif.</div>
+                </div>`,
+                didOpen: () => {
+                    const isiInfo = () => {
+                        const u = document.getElementById('sb_unit').value, info = unitInfo(u);
+                        document.getElementById('sb_info').innerHTML = u ? `${info.forms.length} formulir wajib · ${indikatorUnit(u).length} indikator${info.kepala ? ` · Kepala unit: ${esc(info.kepala)}` : ''}` : '';
+                        const pj = document.getElementById('sb_pj');
+                        if (u && info.kepala && (!pj.value || pj.dataset.otomatis)) { pj.value = info.kepala; pj.dataset.otomatis = '1'; }
+                    };
+                    document.getElementById('sb_unit').addEventListener('change', isiInfo);
+                    document.getElementById('sb_pj').addEventListener('input', e => { delete e.target.dataset.otomatis; });
+                    isiInfo();
+                },
+                preConfirm: () => {
+                    const g = id => document.getElementById(id).value.trim();
+                    if (!g('sb_unit')) { Swal.showValidationMessage('Pilih unit'); return false; }
+                    if (!g('sb_tgl')) { Swal.showValidationMessage('Isi tanggal'); return false; }
+                    if (!g('sb_petugas')) { Swal.showValidationMessage('Isi nama petugas supervisi'); return false; }
+                    return { unit: g('sb_unit'), tanggal: g('sb_tgl'), jam: g('sb_jam') || null, petugas: g('sb_petugas'), pj: g('sb_pj') || null };
+                }
+            });
+            if (!v) return;
+            const lama = S.sesi.find(s => s.status === 'draft' && s.unit_kerja === v.unit);
+            if (lama) {
+                const k = await Swal.fire({ icon: 'question', title: 'Masih ada draf',
+                    html: `Supervisi di <b>${esc(lama.unit_kerja)}</b> tanggal ${tgl(lama.tanggal)} belum selesai.`,
+                    showDenyButton: true, showCancelButton: true, confirmButtonText: 'Lanjutkan draf itu', denyButtonText: 'Buat baru', cancelButtonText: 'Batal' });
+                if (k.isConfirmed) return bukaSesi(lama.id);
+                if (!k.isDenied) return;
+            }
+            Swal.fire({ title: 'Menyiapkan ceklis...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            const { data: id, error } = await supabaseClient.rpc('buat_sesi_supervisi_pmkp', {
+                p_unit: v.unit, p_tanggal: v.tanggal, p_jam: v.jam, p_petugas: v.petugas, p_pj_unit: v.pj });
+            if (error) return Swal.fire('Gagal', pesanError(error), 'error');
+            Swal.close();
+            await bukaSesi(id);
+        };
+
+        window.hapusSesi = async function(id) {
+            const s = S.sesi.find(x => x.id === id);
+            const k = await Swal.fire({ icon: 'warning', title: 'Hapus draf supervisi?', html: s ? `<b>${esc(s.unit_kerja)}</b>, ${tgl(s.tanggal)}.<br>Penilaian yang sudah diisi ikut terhapus.` : '',
+                showCancelButton: true, confirmButtonText: 'Hapus', cancelButtonText: 'Batal', confirmButtonColor: '#dc3545' });
+            if (!k.isConfirmed) return;
+            const { error } = await supabaseClient.from('supervisi_pmkp_sesi').delete().eq('id', id);
+            if (error) return Swal.fire('Gagal', pesanError(error), 'error');
+            S.sesi = S.sesi.filter(x => x.id !== id);
+            if (S.aktif && S.aktif.id === id) tampilUtama(); else renderDaftar();
+        };
+
+        // =================================================================
+        // DATA PENDUKUNG (dihitung dari data aplikasi unit; bantuan, bukan penilaian)
+        // =================================================================
+        // Bulan yang sudah lewat batas lapor (tanggal 5 bulan berikutnya), terbaru dulu
+        function bulanDitinjau(acuan) {
+            const d = new Date(acuan + 'T00:00:00');
+            let th = d.getFullYear(), bl = d.getMonth() + 1;   // bulan berjalan
+            if (d.getDate() <= BATAS_TANGGAL_LAPOR) bl -= 1;   // bulan lalu belum lewat batas
+            const out = [];
+            for (let i = 0; i < BULAN_DITINJAU; i++) {
+                bl -= 1; if (bl < 1) { bl += 12; th -= 1; }
+                out.push({ th, bl });
+            }
+            return out;
+        }
+        // Batas lapor bulan (th, bl): akhir tanggal 5 bulan berikutnya, waktu lokal
+        const batasLapor = (th, bl) => new Date(bl === 12 ? th + 1 : th, bl === 12 ? 0 : bl, BATAS_TANGGAL_LAPOR, 23, 59, 59);
+
+        async function hitungDataPendukung(unit, acuan) {
+            const info = unitInfo(unit), ind = indikatorUnit(unit), forms = info.forms;
+            const out = { diambil_pada: new Date().toISOString(), acuan };
+            const daftarInd = xs => xs.map(i => i.judul_indikator).slice(0, 12);
+
+            out.profil = !forms.length
+                ? { status: 'perhatian', ringkas: 'Unit belum punya formulir wajib di Pengaturan Unit Kerja, jadi belum ada indikator unit di aplikasi.' }
+                : { status: ind.length ? 'baik' : 'perhatian', ringkas: `${ind.length} indikator aktif tercatat di Kamus Indikator untuk ${forms.length} formulir unit.`, rinci: daftarInd(ind) };
+
+            const lengkap = ind.filter(i => isiTeks(i.definisi_operasional) && isiTeks(i.num_teks) && isiTeks(i.den_teks));
+            const kurang = ind.filter(i => !lengkap.includes(i));
+            out.definisi = { status: ind.length && !kurang.length ? 'baik' : 'perhatian',
+                ringkas: ind.length ? `${lengkap.length} dari ${ind.length} indikator punya definisi operasional, numerator, dan denominator lengkap di kamus.` : 'Belum ada indikator unit.',
+                rinci: kurang.length ? kurang.map(i => `Belum lengkap: ${i.judul_indikator}`).slice(0, 12) : undefined };
+
+            const tanpaForm = forms.filter(f => !S.formAda.has(f));
+            out.formulir = { status: forms.length && !tanpaForm.length ? 'baik' : 'perhatian',
+                ringkas: forms.length ? `${forms.length - tanpaForm.length} dari ${forms.length} formulir wajib unit tersedia di Form Builder.` : 'Belum ada formulir wajib unit.',
+                rinci: tanpaForm.length ? tanpaForm.map(f => `Belum ada di Form Builder: ${f}`) : undefined };
+
+            const tanpaRumus = ind.filter(i => !isiTeks(i.template_numerator) || !isiTeks(i.template_denominator));
+            out.kesesuaian = { status: ind.length && !tanpaRumus.length ? 'baik' : 'perhatian',
+                ringkas: ind.length ? `${ind.length - tanpaRumus.length} dari ${ind.length} indikator sudah memiliki rumus numerator & denominator yang terhubung ke kolom formulir.` : 'Belum ada indikator unit.',
+                rinci: tanpaRumus.length ? tanpaRumus.map(i => `Rumus belum lengkap: ${i.judul_indikator}`).slice(0, 12) : undefined };
+
+            // PIC: akun aktif unit (pengisi data)
+            try {
+                const { data, error } = await supabaseClient.from('profiles').select('nama_lengkap, role, status').eq('unit_kerja', unit).order('nama_lengkap');
+                if (error) throw error;
+                const aktif = (data || []).filter(p => (p.status || 'Aktif') === 'Aktif');
+                out.pic = { status: aktif.length ? 'info' : 'perhatian',
+                    ringkas: aktif.length ? `${aktif.length} akun aktif terdaftar untuk unit ini. Pastikan PIC mutu ditetapkan (SK/surat tugas).` : 'Belum ada akun aktif untuk unit ini di aplikasi.',
+                    rinci: aktif.map(p => `${p.nama_lengkap || '-'} (${p.role || '-'})`).slice(0, 12) };
+            } catch (e) { out.pic = { status: 'info', ringkas: 'Daftar akun unit tidak dapat dibaca.' }; }
+
+            // Kelengkapan & ketepatan lapor 3 bulan terakhir yang sudah lewat batas
+            if (forms.length) {
+                try {
+                    const bulan = bulanDitinjau(acuan), perTahun = new Map();
+                    bulan.forEach(b => { if (!perTahun.has(b.th)) perTahun.set(b.th, []); perTahun.get(b.th).push(b.bl); });
+                    const baris = [];
+                    for (const [th, bls] of perTahun) {
+                        baris.push(...await ambilSemuaBaris(() => supabaseClient.from('data_mutu_harian').select('id, id_indikator, bulan, tahun, created_at')
+                            .eq('unit_kerja', unit).eq('tahun', th).in('bulan', bls).order('id')));
+                    }
+                    const rinci = []; let bulanTepat = 0, bulanLengkap = 0;
+                    bulan.slice().reverse().forEach(({ th, bl }) => {
+                        const xs = baris.filter(r => r.tahun === th && r.bulan === bl), batas = batasLapor(th, bl);
+                        const terisi = forms.filter(f => xs.some(r => r.id_indikator === f));
+                        const tepat = forms.filter(f => xs.some(r => r.id_indikator === f && new Date(r.created_at) <= batas));
+                        if (terisi.length === forms.length) bulanLengkap++;
+                        if (tepat.length === forms.length) bulanTepat++;
+                        rinci.push(`${NAMA_BLN[bl - 1]} ${th}: ${terisi.length}/${forms.length} formulir terisi, ${tepat.length}/${forms.length} masuk sebelum batas ${BATAS_TANGGAL_LAPOR} ${NAMA_BLN[bl % 12]}`);
+                    });
+                    out.ketepatan = { status: bulanTepat === bulan.length ? 'baik' : 'perhatian',
+                        ringkas: `${bulanTepat} dari ${bulan.length} bulan terakhir dilaporkan lengkap tepat waktu (≤ tanggal ${BATAS_TANGGAL_LAPOR} bulan berikutnya); ${bulanLengkap} bulan lengkap.`, rinci };
+                } catch (e) { out.ketepatan = { status: 'info', ringkas: 'Data pelaporan unit tidak dapat dibaca: ' + (e.message || e) }; }
+            } else out.ketepatan = { status: 'perhatian', ringkas: 'Belum ada formulir wajib unit, ketepatan lapor tidak dapat dinilai.' };
+
+            // Validasi data 12 bulan terakhir
+            try {
+                const dari = new Date(acuan + 'T00:00:00'); dari.setFullYear(dari.getFullYear() - 1);
+                const { data, error } = await supabaseClient.from('data_validasi').select('id_validasi, judul_indikator, bulan, tahun, akurasi, status_validasi, tanggal_validasi')
+                    .eq('unit_kerja', unit).gte('tanggal_validasi', dari.toISOString()).order('tanggal_validasi', { ascending: false }).limit(50);
+                if (error) throw error;
+                const xs = data || [], tidak = xs.filter(v => v.status_validasi !== 'VALID');
+                const rerata = xs.length ? Math.round(xs.reduce((a, v) => a + Number(v.akurasi || 0), 0) / xs.length * 10) / 10 : null;
+                out.validasi = { status: !xs.length ? 'info' : tidak.length ? 'perhatian' : 'baik',
+                    ringkas: xs.length ? `${xs.length} validasi data dalam 12 bulan terakhir: ${xs.length - tidak.length} valid, ${tidak.length} tidak valid; rerata akurasi ${fmtP(rerata)}.` : 'Belum ada validasi data unit dalam 12 bulan terakhir.',
+                    rinci: xs.slice(0, 8).map(v => `${v.judul_indikator} (${v.bulan} ${v.tahun}): ${fmtP(v.akurasi)} ${v.status_validasi}`) };
+            } catch (e) { out.validasi = { status: 'info', ringkas: 'Data validasi tidak dapat dibaca.' }; }
+            return out;
+        }
+
+        window.perbaruiDataPendukung = async function(diam) {
+            if (terkunci()) return;
+            const el = document.getElementById('statusDataApp');
+            if (el) el.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Mengambil data unit...';
+            try {
+                const dp = await hitungDataPendukung(S.aktif.unit_kerja, S.aktif.tanggal || hariIni());
+                const { data, error } = await supabaseClient.from('supervisi_pmkp_sesi').update({ data_pendukung: dp }).eq('id', S.aktif.id).select().maybeSingle();
+                if (error) throw error;
+                if (data) S.aktif = data;
+                renderIsi();
+            } catch (e) {
+                console.error(e);
+                if (el) el.innerHTML = `<span class="text-danger">Gagal mengambil data: ${pesanError(e)}</span>`;
+                else if (!diam) Swal.fire('Gagal', pesanError(e), 'error');
+            }
+        };
+
+        function htmlDataApp(kode) {
+            const dp = S.aktif && S.aktif.data_pendukung, d = dp && dp[kode];
+            if (!kode || !d) return '';
+            return `<div class="data-app ${d.status === 'baik' ? 'baik' : d.status === 'perhatian' ? 'perhatian' : ''}">
+                <i class="fas fa-database me-1"></i><b>Data aplikasi:</b> ${esc(d.ringkas)}
+                ${d.rinci && d.rinci.length ? `<details><summary>rincian</summary><ul>${d.rinci.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}</div>`;
+        }
+
+        // =================================================================
+        // ISI SUPERVISI
+        // =================================================================
+        window.bukaSesi = async function(id) {
+            const [rs, rh] = await Promise.all([
+                supabaseClient.from('supervisi_pmkp_sesi').select('*').eq('id', id).maybeSingle(),
+                ambilSemua(() => supabaseClient.from('supervisi_pmkp_hasil').select('*').eq('id_sesi', id).order('urut').order('id'))
+            ]);
+            if (rs.error || rh.error) { Swal.fire('Gagal membuka', pesanError(rs.error || rh.error), 'error'); return tampilUtama(); }
+            if (!rs.data) { Swal.fire('Tidak ditemukan', 'Supervisi ini tidak ada atau sudah dihapus.', 'warning'); return tampilUtama(); }
+            S.aktif = rs.data; S.hasil = rh.data || []; S.saring = 'semua';
+            const i = S.sesi.findIndex(x => x.id === id);
+            if (i >= 0) S.sesi[i] = rs.data; else if (String(rs.data.tanggal).startsWith(String(S.tahun))) S.sesi.unshift(rs.data);
+            history.replaceState(null, '', `${location.pathname}?sesi=${encodeURIComponent(id)}`);
+            document.getElementById('panelUtama').classList.add('d-none');
+            document.getElementById('panelIsi').classList.remove('d-none');
+            renderIsi();
+            window.scrollTo(0, 0);
+            // Draf baru: ambil data pendukung otomatis sekali
+            if (!terkunci() && !S.aktif.data_pendukung) perbaruiDataPendukung(true);
+        };
+
+        const terkunci = () => !S.aktif || S.aktif.status === 'selesai';
+
+        function renderIsi() {
+            const s = S.aktif, kunci = terkunci(), dp = s.data_pendukung;
+            const fld = (id, label, nilai, tipe, lebar) => `<div class="${lebar}"><label class="small fw-bold">${label}</label>
+                <input type="${tipe}" id="${id}" class="form-control form-control-sm" value="${esc(nilai || '')}" ${kunci ? 'disabled' : ''} onchange="simpanIdentitas()"></div>`;
+            document.getElementById('panelIsi').innerHTML = `
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <button class="btn btn-sm btn-outline-secondary" onclick="kembaliKeDaftar()"><i class="fas fa-arrow-left me-1"></i> Daftar supervisi</button>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button class="btn btn-sm btn-outline-secondary" onclick="cetakSesi('${escJsAttr(s.id)}')"><i class="fas fa-print me-1"></i> Cetak${kunci ? ' hasil' : ''}</button>
+                        ${kunci ? `<button class="btn btn-sm btn-outline-warning" onclick="bukaKembali()"><i class="fas fa-unlock me-1"></i> Buka kembali</button>`
+                                : `<button class="btn btn-sm btn-outline-danger" onclick="hapusSesi('${escJsAttr(s.id)}')"><i class="fas fa-trash me-1"></i> Hapus draf</button>`}
+                    </div>
+                </div>
+                <div class="card-custom p-3 mb-3">
+                    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+                        <div><h5 class="fw-bold mb-0">Supervisi PMKP ${esc(s.unit_kerja)}</h5>
+                            <div class="text-muted small">${s.jml_butir} unsur · ${indikatorUnit(s.unit_kerja).length} indikator unit di Kamus Indikator</div></div>
+                        <div class="text-end">${kunci ? `<span class="badge bg-success">Selesai ${s.selesai_pada ? tgl(s.selesai_pada.slice(0, 10)) : ''}</span>` : '<span class="badge bg-warning text-dark">Draf – tersimpan otomatis</span>'}</div>
+                    </div>
+                    <div class="row g-2">
+                        ${fld('i_tgl', 'Tanggal', s.tanggal, 'date', 'col-6 col-md-2')}${fld('i_jam', 'Jam', jam(s.jam), 'time', 'col-6 col-md-2')}
+                        ${fld('i_petugas', 'Petugas supervisi', s.petugas, 'text', 'col-md-4')}${fld('i_pj', 'PJ unit', s.pj_unit, 'text', 'col-md-4')}
+                        <div class="col-12"><label class="small fw-bold">Catatan umum / rekomendasi</label>
+                            <textarea id="i_catatan" rows="2" class="form-control form-control-sm" ${kunci ? 'disabled' : ''} onchange="simpanIdentitas()">${esc(s.catatan || '')}</textarea></div>
+                    </div>
+                    <div class="small text-muted mt-2" id="statusDataApp">${dp ? `<i class="fas fa-database me-1"></i>Data pendukung dari aplikasi diambil ${new Date(dp.diambil_pada).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}.` : (kunci ? '' : 'Data pendukung belum diambil.')}
+                        ${kunci ? '' : ` <a href="#" onclick="perbaruiDataPendukung(); return false;"><i class="fas fa-sync-alt me-1"></i>Perbarui data pendukung</a>`}</div>
+                </div>
+                <div class="card-custom p-2 px-3 mb-3 sticky-progres" id="kartuProgres"></div>
+                <div class="card-custom p-3 mb-3">
+                    <div class="row small fw-bold text-muted d-none d-lg-flex border-bottom pb-2 mb-1">
+                        <div class="col-lg-5">Unsur yang disupervisi / diobservasi</div><div class="col-lg-2 text-center">Hasil supervisi</div><div class="col-lg-5">Permasalahan · Tindak lanjut</div>
+                    </div>
+                    <div id="daftarUnsur">${S.hasil.map(h => barisUnsur(h, kunci)).join('')}</div>
+                </div>
+                ${kunci ? '' : `<div class="card-custom p-3 text-center mb-4">
+                    <button class="btn btn-success fw-bold px-4" onclick="selesaikan()"><i class="fas fa-check-circle me-1"></i> Selesaikan supervisi</button>
+                    <div class="small text-muted mt-2">Semua unsur wajib dinilai; unsur <b>Tidak</b> wajib diisi permasalahan. Setelah selesai, isian terkunci dan hasilnya dapat dibaca unit.</div></div>`}`;
+            S.hasil.forEach(perbaruiBaris);
+            perbaruiProgres();
+        }
+
+        function barisUnsur(h, kunci) {
+            const id = escJsAttr(h.id), sub = !h.nomor;
+            const dis = kunci ? 'disabled' : '';
+            const ket = h.label_keterangan ? `<div class="mt-2"><label class="small fw-bold mb-0">${esc(h.label_keterangan)}</label>
+                    <input type="text" class="form-control form-control-sm" data-kolom="keterangan" value="${esc(h.keterangan || '')}" ${dis}
+                        oninput="ketik('${id}','keterangan',this.value)" onblur="kirimSegera('${id}')" placeholder="${esc(h.label_keterangan)}">
+                    ${kunci || !/sosialisasi/i.test(h.unsur + ' ' + h.label_keterangan) ? '' : `<div>${METODE_SOSIALISASI.map(m => `<button type="button" class="chip" onclick="tambahMetode('${id}','${escJsAttr(m)}')">+ ${esc(m)}</button>`).join('')}</div>`}
+                </div>` : '';
+            return `<div class="unsur ${sub ? 'sub' : ''}" id="u_${esc(h.id)}" data-id="${esc(h.id)}">
+                <div class="row g-2 align-items-start">
+                    <div class="col-lg-5">
+                        <div class="d-flex align-items-start"><span class="no-unsur">${sub ? '•' : esc(h.nomor)}</span><span class="teks-unsur">${esc(h.unsur)}</span></div>
+                        ${htmlDataApp(h.kode_data)}${ket}
+                    </div>
+                    <div class="col-lg-2">
+                        <div class="btn-group btn-group-sm w-100" role="group">
+                            <button type="button" class="btn btn-nilai" data-nilai="ya" ${dis} onclick="nilai('${id}','ya')"><i class="fas fa-check me-1"></i>Ya</button>
+                            <button type="button" class="btn btn-nilai" data-nilai="tidak" ${dis} onclick="nilai('${id}','tidak')"><i class="fas fa-times me-1"></i>Tidak</button>
+                        </div>
+                    </div>
+                    <div class="col-lg-5">
+                        <div class="row g-1">
+                            <div class="col-md-6"><textarea rows="2" class="form-control form-control-sm" data-kolom="permasalahan" placeholder="Permasalahan" ${dis}
+                                oninput="ketik('${id}','permasalahan',this.value)" onblur="kirimSegera('${id}')">${esc(h.permasalahan || '')}</textarea></div>
+                            <div class="col-md-6"><textarea rows="2" class="form-control form-control-sm" data-kolom="tindak_lanjut" placeholder="Tindak lanjut" ${dis}
+                                oninput="ketik('${id}','tindak_lanjut',this.value)" onblur="kirimSegera('${id}')">${esc(h.tindak_lanjut || '')}</textarea></div>
+                        </div>
+                    </div>
+                </div></div>`;
+        }
+
+        function perbaruiBaris(h) {
+            const el = document.getElementById('u_' + h.id);
+            if (!el) return;
+            el.classList.toggle('tidak', h.hasil === 'tidak');
+            el.querySelectorAll('[data-nilai]').forEach(b => {
+                const aktif = b.dataset.nilai === h.hasil;
+                b.className = 'btn btn-nilai ' + (b.dataset.nilai === 'ya' ? (aktif ? 'btn-success' : 'btn-outline-success') : (aktif ? 'btn-danger' : 'btn-outline-danger'));
+            });
+            const pm = el.querySelector('[data-kolom="permasalahan"]');
+            pm.classList.toggle('wajib-isi', h.hasil === 'tidak' && !isiTeks(h.permasalahan));
+            pm.placeholder = h.hasil === 'tidak' ? 'Permasalahan (wajib)' : 'Permasalahan';
+            const tl = el.querySelector('[data-kolom="tindak_lanjut"]');
+            tl.placeholder = h.hasil === 'tidak' ? 'Tindak lanjut (disarankan)' : 'Tindak lanjut';
+            const kt = el.querySelector('[data-kolom="keterangan"]');
+            if (kt) kt.classList.toggle('wajib-isi', h.hasil === 'ya' && !isiTeks(h.keterangan));
+            const tampak = S.saring === 'semua' || (S.saring === 'belum' && !h.hasil) || (S.saring === 'tidak' && h.hasil === 'tidak');
+            el.classList.toggle('d-none', !tampak);
+        }
+
+        function perbaruiProgres() {
+            const n = S.hasil.length, ya = S.hasil.filter(h => h.hasil === 'ya').length, tidak = S.hasil.filter(h => h.hasil === 'tidak').length;
+            const dinilai = ya + tidak, p = persen(ya, n);
+            const tombol = (k, label) => `<button class="btn btn-sm ${S.saring === k ? 'btn-dark' : 'btn-outline-dark'}" onclick="saringUnsur('${k}')">${label}</button>`;
+            document.getElementById('kartuProgres').innerHTML = `
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <div class="flex-grow-1" style="min-width: 200px;">
+                        <div class="d-flex justify-content-between small"><span><b>${dinilai}</b>/${n} dinilai</span><span class="text-success">Ya ${ya}</span><span class="text-danger">Tidak ${tidak}</span></div>
+                        <div class="progress" style="height: 8px;"><div class="progress-bar bg-success" style="width:${n ? ya * 100 / n : 0}%"></div><div class="progress-bar bg-danger" style="width:${n ? tidak * 100 / n : 0}%"></div></div>
+                    </div>
+                    <div class="text-center"><div class="small text-muted">Kepatuhan${terkunci() ? '' : ' sementara'}</div>${lencanaK(dinilai === n ? p : persen(ya, dinilai))}</div>
+                    <div class="btn-group">${tombol('semua', 'Semua')}${tombol('belum', `Belum (${n - dinilai})`)}${tombol('tidak', `Tidak (${tidak})`)}</div>
+                    <span id="indikatorSimpan" class="text-muted"></span>
+                </div>`;
+            tampilIndikator();
+        }
+
+        window.saringUnsur = k => { S.saring = k; S.hasil.forEach(perbaruiBaris); perbaruiProgres(); };
+
+        // --- Simpan otomatis: berurutan per unsur, ketikan ditunda 700 ms ---
+        const rantai = new Map(), tunda = new Map();
+        let antre = 0, gagalSimpan = false;
+        function tampilIndikator() {
+            const el = document.getElementById('indikatorSimpan');
+            if (!el || terkunci()) return;
+            el.innerHTML = gagalSimpan ? '<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>Gagal menyimpan – periksa koneksi</span>'
+                : antre ? '<i class="fas fa-spinner fa-spin me-1"></i>Menyimpan...' : '<span class="text-success"><i class="fas fa-check me-1"></i>Tersimpan</span>';
+        }
+        function kirim(id, patch) {
+            antre++; tampilIndikator();
+            const p = (rantai.get(id) || Promise.resolve()).then(async () => {
+                const { error } = await supabaseClient.from('supervisi_pmkp_hasil').update(patch).eq('id', id);
+                if (error) { gagalSimpan = true; console.error(error); Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: 'Gagal menyimpan', text: error.message, timer: 4000, showConfirmButton: false }); }
+                else gagalSimpan = false;
+            }).finally(() => { antre--; tampilIndikator(); });
+            rantai.set(id, p);
+            return p;
+        }
+        window.nilai = function(id, hasil) {
+            if (terkunci()) return;
+            const h = S.hasil.find(x => x.id === id); if (!h) return;
+            h.hasil = h.hasil === hasil ? null : hasil;   // klik lagi = batalkan pilihan
+            perbaruiBaris(h); perbaruiProgres();
+            kirim(id, { hasil: h.hasil });
+            const el = document.getElementById('u_' + id);
+            if (h.hasil === 'tidak' && !isiTeks(h.permasalahan)) el?.querySelector('[data-kolom="permasalahan"]')?.focus();
+            else if (h.hasil === 'ya' && h.label_keterangan && !isiTeks(h.keterangan)) el?.querySelector('[data-kolom="keterangan"]')?.focus();
+        };
+        window.ketik = function(id, kolom, nilaiTeks) {
+            const h = S.hasil.find(x => x.id === id); if (!h) return;
+            h[kolom] = nilaiTeks;
+            perbaruiBaris(h);
+            const t = tunda.get(id) || { patch: {} };
+            clearTimeout(t.timer);
+            t.patch[kolom] = nilaiTeks;
+            t.timer = setTimeout(() => kirimSegera(id), 700);
+            tunda.set(id, t);
+        };
+        window.kirimSegera = function(id) {
+            const t = tunda.get(id); if (!t) return rantai.get(id) || Promise.resolve();
+            clearTimeout(t.timer); tunda.delete(id);
+            return kirim(id, t.patch);
+        };
+        window.tambahMetode = function(id, metode) {
+            const el = document.querySelector(`#u_${CSS.escape(id)} [data-kolom="keterangan"]`); if (!el) return;
+            const ada = el.value.split(',').map(x => x.trim()).filter(Boolean);
+            if (!ada.includes(metode)) ada.push(metode);
+            el.value = ada.join(', ');
+            ketik(id, 'keterangan', el.value); kirimSegera(id);
+        };
+        async function tuntaskanSimpan() {
+            [...tunda.keys()].forEach(kirimSegera);
+            await Promise.all([...rantai.values()]);
+        }
+        window.addEventListener('beforeunload', e => { if (tunda.size || antre) { [...tunda.keys()].forEach(kirimSegera); e.preventDefault(); e.returnValue = ''; } });
+
+        window.simpanIdentitas = async function() {
+            if (terkunci()) return;
+            const g = id => document.getElementById(id).value.trim();
+            if (!g('i_petugas')) return Swal.fire('Petugas supervisi wajib diisi', '', 'warning');
+            if (!g('i_tgl')) return Swal.fire('Tanggal wajib diisi', '', 'warning');
+            const patch = { tanggal: g('i_tgl'), jam: g('i_jam') || null, petugas: g('i_petugas'), pj_unit: g('i_pj') || null, catatan: g('i_catatan') || null };
+            antre++; tampilIndikator();
+            const { data, error } = await supabaseClient.from('supervisi_pmkp_sesi').update(patch).eq('id', S.aktif.id).select().maybeSingle();
+            antre--;
+            if (error) { gagalSimpan = true; tampilIndikator(); return Swal.fire('Gagal menyimpan', pesanError(error), 'error'); }
+            gagalSimpan = false; tampilIndikator();
+            if (data) { S.aktif = data; const i = S.sesi.findIndex(x => x.id === data.id); if (i >= 0) S.sesi[i] = data; }
+        };
+
+        window.selesaikan = async function() {
+            await tuntaskanSimpan();
+            if (gagalSimpan) return Swal.fire('Masih ada yang gagal tersimpan', 'Periksa koneksi, lalu ubah lagi isian terakhir sebelum menyelesaikan.', 'error');
+            const belum = S.hasil.filter(h => !h.hasil), tanpa = S.hasil.filter(h => h.hasil === 'tidak' && !isiTeks(h.permasalahan)),
+                  tanpaKet = S.hasil.filter(h => h.hasil === 'ya' && h.label_keterangan && !isiTeks(h.keterangan));
+            if (belum.length || tanpa.length || tanpaKet.length) {
+                saringUnsur(belum.length ? 'belum' : tanpa.length ? 'tidak' : 'semua');
+                document.getElementById('u_' + (belum[0] || tanpa[0] || tanpaKet[0]).id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return Swal.fire('Belum lengkap', [belum.length ? `${belum.length} unsur belum dinilai.` : '', tanpa.length ? `${tanpa.length} unsur Tidak belum diisi permasalahan.` : '',
+                    tanpaKet.length ? `${tanpaKet.map(h => esc(h.label_keterangan)).join(', ')} belum diisi.` : ''].filter(Boolean).join('<br>'), 'warning');
+            }
+            await simpanIdentitas();
+            const ya = S.hasil.filter(h => h.hasil === 'ya').length, n = S.hasil.length;
+            const tanpaTL = S.hasil.filter(h => h.hasil === 'tidak' && !isiTeks(h.tindak_lanjut)).length;
+            const k = await Swal.fire({ icon: 'question', title: 'Selesaikan supervisi?',
+                html: `Kepatuhan <b>${fmtP(persen(ya, n))}</b> (${ya} dari ${n} unsur Ya).${tanpaTL ? `<br><span class="text-warning">${tanpaTL} unsur Tidak belum berisi tindak lanjut.</span>` : ''}<br>Isian akan dikunci dan hasilnya dapat dibaca unit <b>${esc(S.aktif.unit_kerja)}</b>.`,
+                showCancelButton: true, confirmButtonText: 'Selesaikan', cancelButtonText: 'Periksa lagi', confirmButtonColor: '#198754' });
+            if (!k.isConfirmed) return;
+            const { error } = await supabaseClient.from('supervisi_pmkp_sesi').update({ status: 'selesai' }).eq('id', S.aktif.id);
+            if (error) return Swal.fire('Gagal', pesanError(error), 'error');
+            S.cacheHasil.delete(S.aktif.id);
+            await bukaSesi(S.aktif.id);
+            const c = await Swal.fire({ icon: 'success', title: 'Supervisi selesai', showCancelButton: true, confirmButtonText: '<i class="fas fa-print me-1"></i> Cetak hasil', cancelButtonText: 'Tutup' });
+            if (c.isConfirmed) cetakSesi(S.aktif.id);
+        };
+
+        window.bukaKembali = async function() {
+            const k = await Swal.fire({ icon: 'warning', title: 'Buka kembali supervisi?', text: 'Status kembali menjadi draf sehingga penilaian bisa diubah. Selama draf, unit tidak melihat hasilnya. Perubahan status tercatat di Log Audit.',
+                showCancelButton: true, confirmButtonText: 'Buka kembali', cancelButtonText: 'Batal' });
+            if (!k.isConfirmed) return;
+            const { error } = await supabaseClient.from('supervisi_pmkp_sesi').update({ status: 'draft' }).eq('id', S.aktif.id);
+            if (error) return Swal.fire('Gagal', pesanError(error), 'error');
+            S.cacheHasil.delete(S.aktif.id);
+            await bukaSesi(S.aktif.id);
+        };
+
+        window.kembaliKeDaftar = async function() {
+            await tuntaskanSimpan();
+            if (S.aktif && S.aktif.status === 'draft') S.dinilai.set(S.aktif.id, S.hasil.filter(h => h.hasil).length);
+            tampilUtama();
+        };
+
+        // =================================================================
+        // KELOLA UNSUR CEKLIS (template)
+        // =================================================================
+        let butirEdit = [];
+        window.kelolaButir = function() {
+            butirEdit = S.butir.map(b => ({ ...b }));
+            renderButir();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalButir')).show();
+        };
+        function renderButir() {
+            const opsiKode = k => `<option value="">— tidak ada —</option>` + Object.entries(KODE_DATA).map(([v, l]) => `<option value="${v}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+            document.getElementById('badanButir').innerHTML = butirEdit.filter(b => !b._hapus).map(b => {
+                const i = butirEdit.indexOf(b);
+                return `<tr>
+                    <td><input type="number" class="form-control form-control-sm" value="${b.urut ?? ''}" onchange="ubahButir(${i},'urut',this.value)"></td>
+                    <td><input class="form-control form-control-sm" value="${esc(b.nomor || '')}" onchange="ubahButir(${i},'nomor',this.value)"></td>
+                    <td><textarea rows="2" class="form-control form-control-sm" onchange="ubahButir(${i},'unsur',this.value)">${esc(b.unsur || '')}</textarea></td>
+                    <td><input class="form-control form-control-sm" value="${esc(b.label_keterangan || '')}" placeholder="(tidak ada)" onchange="ubahButir(${i},'label_keterangan',this.value)"></td>
+                    <td><select class="form-select form-select-sm" onchange="ubahButir(${i},'kode_data',this.value)">${opsiKode(b.kode_data)}</select></td>
+                    <td class="text-center"><input type="checkbox" class="form-check-input" ${b.aktif ? 'checked' : ''} onchange="ubahButir(${i},'aktif',this.checked)"></td>
+                    <td><button class="btn btn-sm btn-outline-danger" title="Hapus unsur" onclick="hapusButir(${i})"><i class="fas fa-trash"></i></button></td></tr>`;
+            }).join('') || '<tr><td colspan="7" class="text-muted text-center">Belum ada unsur.</td></tr>';
+        }
+        window.ubahButir = (i, k, v) => { butirEdit[i][k] = k === 'urut' ? (parseInt(v, 10) || 0) : v; butirEdit[i]._ubah = true; };
+        window.tambahButir = () => {
+            const maks = Math.max(0, ...butirEdit.map(b => Number(b.urut) || 0));
+            butirEdit.push({ urut: maks + 10, nomor: '', unsur: '', label_keterangan: '', kode_data: '', aktif: true, _baru: true });
+            renderButir();
+        };
+        window.hapusButir = async i => {
+            const k = await Swal.fire({ icon: 'warning', title: 'Hapus unsur?', text: 'Supervisi yang sudah ada tetap menyimpan unsur ini. Untuk sementara tidak dipakai, cukup hilangkan centang Aktif.',
+                showCancelButton: true, confirmButtonText: 'Hapus', cancelButtonText: 'Batal', confirmButtonColor: '#dc3545' });
+            if (!k.isConfirmed) return;
+            butirEdit[i]._hapus = true; renderButir();
+        };
+        window.simpanButir = async function() {
+            const sisa = butirEdit.filter(b => !b._hapus);
+            if (sisa.some(b => !isiTeks(b.unsur))) return Swal.fire('Unsur kosong', 'Isi teks setiap unsur atau hapus barisnya.', 'warning');
+            if (!sisa.some(b => b.aktif)) return Swal.fire('Tidak ada unsur aktif', 'Minimal satu unsur harus aktif.', 'warning');
+            const baris = b => ({ urut: Number(b.urut) || 0, nomor: (b.nomor || '').trim() || null, unsur: b.unsur.trim(),
+                                  label_keterangan: (b.label_keterangan || '').trim() || null, kode_data: b.kode_data || null, aktif: !!b.aktif });
+            try {
+                for (const b of butirEdit) {
+                    let r = null;
+                    if (b._hapus && b.id) r = await supabaseClient.from('supervisi_pmkp_butir').delete().eq('id', b.id);
+                    else if (b._hapus) continue;
+                    else if (b._baru) r = await supabaseClient.from('supervisi_pmkp_butir').insert(baris(b));
+                    else if (b._ubah) r = await supabaseClient.from('supervisi_pmkp_butir').update(baris(b)).eq('id', b.id);
+                    if (r && r.error) throw r.error;
+                }
+                const { data, error } = await supabaseClient.from('supervisi_pmkp_butir').select('*').order('urut').order('id');
+                if (error) throw error;
+                S.butir = data || [];
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('modalButir')).hide();
+                Swal.fire({ icon: 'success', title: 'Unsur ceklis disimpan', text: 'Berlaku untuk supervisi berikutnya.', timer: 1800, showConfirmButton: false });
+            } catch (e) { Swal.fire('Gagal menyimpan', pesanError(e), 'error'); }
+        };
+
+        // =================================================================
+        // REKAP & TINDAK LANJUT
+        // =================================================================
+        const kunciUnsur = h => String(h.unsur || '').trim().toLowerCase();
+        async function dataRekap() {
+            const kodeP = document.getElementById('rPeriode').value, fu = document.getElementById('rUnit').value;
+            const [labelP, b1, b2] = PERIODE[kodeP];
+            const sesi = S.sesi.filter(s => s.status === 'selesai' && (!fu || s.unit_kerja === fu))
+                .filter(s => { const b = Number(String(s.tanggal).slice(5, 7)); return b >= b1 && b <= b2; });
+            const perlu = sesi.map(s => s.id).filter(id => !S.cacheHasil.has(id));
+            if (perlu.length) {
+                const baris = await hasilUntuk(perlu, 'id, id_sesi, urut, nomor, unsur, label_keterangan, hasil, keterangan, permasalahan, tindak_lanjut');
+                perlu.forEach(id => S.cacheHasil.set(id, []));
+                baris.forEach(h => S.cacheHasil.get(h.id_sesi).push(h));
+                S.cacheHasil.forEach(xs => xs.sort((a, b) => a.urut - b.urut));
+            }
+            const sesiById = new Map(sesi.map(s => [s.id, s]));
+            const hasil = sesi.flatMap(s => S.cacheHasil.get(s.id) || []);
+
+            // Kolom unsur: urutan template saat ini, lalu unsur lama yang sudah tidak ada di template
+            const kolom = new Map();
+            S.butir.filter(b => b.aktif).forEach(b => kolom.set(kunciUnsur(b), { nomor: b.nomor, unsur: b.unsur, ya: 0, n: 0 }));
+            hasil.forEach(h => { const k = kunciUnsur(h); if (!kolom.has(k)) kolom.set(k, { nomor: h.nomor, unsur: h.unsur, ya: 0, n: 0 }); });
+            hasil.forEach(h => { const c = kolom.get(kunciUnsur(h)); c.n++; if (h.hasil === 'ya') c.ya++; });
+            let sub = 0, no = '';
+            const daftarKolom = [...kolom.values()].map(c => { if (c.nomor) { no = c.nomor; sub = 0; return { ...c, label: c.nomor }; } sub++; return { ...c, label: `${no}${String.fromCharCode(96 + sub)}` }; });
+
+            // Per unit: termasuk unit yang punya formulir wajib tetapi belum disupervisi
+            const unit = new Map();
+            const unitBaru = nama => ({ nama, n: 0, akhir: null, kAkhir: null, idAkhir: null, ya: 0, t: 0, tidak: 0 });
+            S.unit.filter(u => (!fu || u.nama === fu) && u.forms.length).forEach(u => unit.set(u.nama, unitBaru(u.nama)));
+            sesi.forEach(s => {
+                if (!unit.has(s.unit_kerja)) unit.set(s.unit_kerja, unitBaru(s.unit_kerja));
+                const u = unit.get(s.unit_kerja); u.n++;
+                u.ya += s.jml_ya || 0; u.t += s.jml_butir || 0; u.tidak += s.jml_tidak || 0;
+                if (!u.akhir || s.tanggal > u.akhir) { u.akhir = s.tanggal; u.kAkhir = s.kepatuhan; u.idAkhir = s.id; }
+            });
+            const daftarUnit = [...unit.values()].sort((a, b) => (b.n > 0) - (a.n > 0) || a.nama.localeCompare(b.nama));
+            daftarUnit.forEach(u => {
+                u.sel = new Map();
+                (u.idAkhir ? S.cacheHasil.get(u.idAkhir) || [] : []).forEach(h => u.sel.set(kunciUnsur(h), h.hasil));
+            });
+            const temuan = hasil.filter(h => h.hasil === 'tidak').map(h => ({ ...h, sesi: sesiById.get(h.id_sesi) }))
+                .sort((a, b) => (b.sesi.tanggal || '').localeCompare(a.sesi.tanggal || '') || a.urut - b.urut);
+            const ya = hasil.filter(h => h.hasil === 'ya').length;
+            return { labelP, fu, sesi, hasil, unit: daftarUnit, kolom: daftarKolom, temuan, rata: persen(ya, hasil.length) };
+        }
+
+        window.renderRekap = async function() {
+            const wadah = document.getElementById('isiRekap');
+            wadah.innerHTML = '<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin"></i></div>';
+            let d;
+            try { d = await dataRekap(); } catch (e) { wadah.innerHTML = `<div class="alert alert-danger">Gagal memuat rekap: ${pesanError(e)}</div>`; return; }
+            const disup = d.unit.filter(u => u.n).length;
+            const kolomTerisi = d.kolom.filter(c => c.n);
+            const terlemah = kolomTerisi.slice().sort((a, b) => a.ya / a.n - b.ya / b.n).filter(c => c.ya < c.n).slice(0, 5);
+            const kartu = (angka, label, warna, ikon) => `<div class="col-6 col-md-3"><div class="stat" style="border-left:5px solid ${warna}"><div class="angka" style="color:${warna}">${angka}</div><div class="label"><i class="fas ${ikon} me-1"></i>${label}</div></div></div>`;
+            wadah.innerHTML = `
+                <div class="row g-3 mb-3">
+                    ${kartu(d.sesi.length, 'Supervisi selesai', '#2c3e50', 'fa-clipboard-check')}
+                    ${kartu(`${disup}<span class="fs-6 text-muted">/${d.unit.length}</span>`, 'Unit disupervisi', '#0d6efd', 'fa-hospital')}
+                    ${kartu(fmtP(d.rata), 'Kepatuhan rata-rata', d.rata == null ? '#6c757d' : d.rata >= 90 ? '#198754' : d.rata >= 75 ? '#d39e00' : '#dc3545', 'fa-percentage')}
+                    ${kartu(d.temuan.length, 'Unsur bernilai Tidak', '#dc3545', 'fa-exclamation-circle')}
+                </div>
+                <div class="card-custom p-3 mb-3">
+                    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+                        <h6 class="fw-bold mb-0"><i class="fas fa-th me-2 text-primary"></i>Hasil supervisi terakhir per unit</h6>
+                        <div class="small"><span class="lencana-k k-hijau">≥ 90%</span> <span class="lencana-k k-kuning">75–89%</span> <span class="lencana-k k-merah">&lt; 75%</span></div>
+                    </div>
+                    <p class="small text-muted mb-2">Kolom = unsur ceklis (arahkan kursor ke nomor untuk melihat unsurnya); isi sel = hasil supervisi terakhir unit pada ${esc(d.labelP.toLowerCase())} ${S.tahun}. Unit abu-abu memiliki formulir wajib tetapi belum disupervisi pada periode ini.</p>
+                    <div class="table-responsive"><table class="table table-sm table-bordered matriks mb-1">
+                        <thead class="table-light"><tr><th>Unit</th><th>Sup.</th><th>Terakhir</th><th>Kepatuhan</th>
+                            ${d.kolom.map(c => `<th title="${esc(c.unsur)}" style="cursor:help">${esc(c.label)}</th>`).join('')}<th class="d-print-none"></th></tr></thead>
+                        <tbody>${d.unit.length ? d.unit.map(u => `<tr class="${u.n ? '' : 'belum-sup'}"><td class="fw-semibold">${esc(u.nama)}</td><td>${u.n || '-'}</td>
+                            <td class="text-nowrap">${u.n ? `<a href="#" onclick="bukaSesi('${escJsAttr(u.idAkhir)}'); return false;">${tgl(u.akhir)}</a>` : 'belum'}</td><td>${u.n ? lencanaK(u.kAkhir) : ''}</td>
+                            ${d.kolom.map(c => { const v = u.sel.get(kunciUnsur(c)); return `<td class="${v === 'ya' ? 'sel-ya' : v === 'tidak' ? 'sel-tidak' : ''}" title="${esc(c.unsur)}">${v === 'ya' ? '✓' : v === 'tidak' ? '✗' : ''}</td>`; }).join('')}
+                            <td class="d-print-none">${u.n ? '' : `<button class="btn btn-sm btn-outline-primary py-0" onclick="supervisiBaru('${escJsAttr(u.nama)}')">Supervisi</button>`}</td></tr>`).join('')
+                            : `<tr><td colspan="${5 + d.kolom.length}" class="text-muted text-center py-3">Belum ada unit dengan formulir wajib.</td></tr>`}</tbody>
+                    </table></div>
+                    <div class="small text-muted">${d.kolom.map(c => `<b>${esc(c.label)}</b> ${esc(c.unsur)}`).join(' · ')}</div>
+                </div>
+                ${d.sesi.length ? `
+                <div class="card-custom p-3 mb-3">
+                    <h6 class="fw-bold mb-2"><i class="fas fa-sort-amount-down me-2 text-danger"></i>Unsur paling sering bernilai Tidak</h6>
+                    ${terlemah.length ? `<div class="table-responsive"><table class="table table-sm table-custom mb-0"><thead><tr><th style="width:50px">No.</th><th>Unsur</th><th class="text-center">Ya</th><th class="text-center">Kepatuhan</th></tr></thead><tbody>
+                        ${terlemah.map(c => `<tr><td>${esc(c.label)}</td><td>${esc(c.unsur)}</td><td class="text-center text-nowrap">${c.ya}/${c.n} supervisi</td><td class="text-center">${lencanaK(persen(c.ya, c.n))}</td></tr>`).join('')}
+                    </tbody></table></div>` : '<div class="text-success small"><i class="fas fa-check-circle me-1"></i>Semua unsur bernilai Ya pada periode ini.</div>'}
+                </div>
+                <div class="card-custom p-3 mb-3">
+                    <h6 class="fw-bold mb-2"><i class="fas fa-tasks me-2 text-danger"></i>Permasalahan &amp; tindak lanjut</h6>
+                    ${d.temuan.length ? `<div class="table-responsive" style="max-height: 520px;"><table class="table table-sm table-custom mb-0"><thead><tr><th>Tanggal</th><th>Unit</th><th>Unsur</th><th>Permasalahan</th><th>Tindak lanjut</th></tr></thead><tbody>
+                        ${d.temuan.map(h => `<tr><td class="text-nowrap"><a href="#" onclick="bukaSesi('${escJsAttr(h.id_sesi)}'); return false;">${tgl(h.sesi.tanggal)}</a></td><td>${esc(h.sesi.unit_kerja)}</td>
+                            <td>${esc(h.unsur)}</td><td>${esc(h.permasalahan || '-')}</td><td>${h.tindak_lanjut ? esc(h.tindak_lanjut) : '<span class="text-danger small">belum ada</span>'}</td></tr>`).join('')}
+                    </tbody></table></div>` : '<div class="text-muted small">Tidak ada unsur bernilai Tidak.</div>'}
+                </div>` : `<div class="card-custom p-4 text-center text-muted">Belum ada supervisi <b>selesai</b> pada ${esc(d.labelP)} ${S.tahun}${d.fu ? ' untuk unit ini' : ''}.</div>`}`;
+        };
+
+        // =================================================================
+        // CETAK (format formulir CHECKLIST SUPERVISI PMKP)
+        // =================================================================
+        async function cetakHTML(html) {
+            const d = document.getElementById('dokumenCetak');
+            d.innerHTML = html;
+            document.body.classList.add('mode-cetak');
+            const selesai = () => { document.body.classList.remove('mode-cetak'); d.innerHTML = ''; window.removeEventListener('afterprint', selesai); };
+            window.addEventListener('afterprint', selesai);
+            await Promise.all([...d.querySelectorAll('img')].map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; })));
+            setTimeout(() => window.print(), 150);
+        }
+        async function institusi() { if (!S.inst) S.inst = await ambilInstitusi(); return S.inst; }
+
+        // Satu lembar. baris = unsur (hasil supervisi atau template); sesi null = ceklis kosong.
+        function lembarCeklis(inst, unit, baris, sesi) {
+            const kotak = isi => isi ? '&#9745;' : '&#9744;';
+            const titik = '.........................................................';
+            const ttdNama = n => n ? `<b><u>${esc(n)}</u></b>` : '..........................................';
+            const ringkas = sesi && sesi.status === 'selesai'
+                ? `<div class="ck-ringkas"><b>Hasil:</b> ${sesi.jml_ya} dari ${sesi.jml_butir} unsur Ya, ${sesi.jml_tidak} Tidak &mdash; <b>kepatuhan ${fmtP(sesi.kepatuhan)}</b></div>`
+                : sesi ? '<div class="ck-ringkas"><i>Draf &ndash; supervisi belum diselesaikan.</i></div>' : '';
+            // Tanpa kop: tata letak mengikuti formulir asli supaya muat satu halaman A4
+            return `<div class="ck-lembar">
+                <div class="ck-judul">CHECKLIST SUPERVISI<br>PENINGKATAN MUTU DAN KESELAMATAN PASIEN</div>
+                <table class="ck-id">
+                    <tr><td class="lbl">Hari/ Tanggal</td><td>:</td><td>${sesi ? esc(tglPanjang(sesi.tanggal)) : ''}</td></tr>
+                    <tr><td class="lbl">Jam</td><td>:</td><td>${sesi && sesi.jam ? esc(jam(sesi.jam)) : ''}</td></tr>
+                    <tr><td class="lbl">Unit</td><td>:</td><td>${unit ? esc(unit) : ''}</td></tr>
+                </table>
+                ${ringkas}
+                <table class="ck">
+                    <colgroup><col style="width:6%"><col style="width:34%"><col style="width:14%"><col style="width:23%"><col style="width:23%"></colgroup>
+                    <thead><tr><th>No</th><th>Unsur yang Disupervisi/ Diobservasi</th><th>Hasil Supervisi</th><th>Permasalahan</th><th>Tindak Lanjut</th></tr></thead>
+                    <tbody>${baris.map(b => {
+
+                        const ket = b.label_keterangan ? (sesi && b.keterangan ? `<div class="ck-titik"><i>${esc(b.keterangan)}</i></div>` : `<div class="ck-titik">${titik}<br>${titik}</div>`) : '';
+                        return `<tr class="${sesi ? '' : 'isi-kosong'}"><td class="tengah">${esc(b.nomor || '')}</td><td>${esc(b.unsur)}${b.label_keterangan ? ' :' : ''}${ket}</td>
+                            <td class="ck-kotak">${kotak(b.hasil === 'ya')} Ya<br>${kotak(b.hasil === 'tidak')} Tidak</td>
+                            <td>${esc(b.permasalahan || '')}</td><td>${esc(b.tindak_lanjut || '')}</td></tr>`;
+                    }).join('')}</tbody>
+                </table>
+                ${sesi && sesi.catatan ? `<div class="ck-catatan"><b>Catatan / rekomendasi:</b><br>${esc(sesi.catatan).replace(/\n/g, '<br>')}</div>` : ''}
+                <table class="ck-ttd">
+                    <tr><td>PJ Unit,</td><td>Petugas Supervisi,</td></tr>
+                    <tr><td class="ruang"></td><td class="ruang"></td></tr>
+                    <tr><td>${ttdNama(sesi && sesi.pj_unit)}</td><td>${ttdNama(sesi && sesi.petugas)}</td></tr>
+                    <tr><td colspan="2" style="padding-top:4px">Mengetahui,<br>Ketua Komite Mutu dan Keselamatan Pasien</td></tr>
+                    <tr><td colspan="2" class="ruang"></td></tr>
+                    <tr><td colspan="2">${ttdNama(inst.ketua_komite_nama)}${inst.ketua_komite_nip ? `<br>NIP. ${esc(inst.ketua_komite_nip)}` : ''}</td></tr>
+                </table>
+            </div>`;
+        }
+
+        window.bukaCetakKosong = function() {
+            document.getElementById('cUnit').innerHTML = S.unit.map((u, i) => `<div class="form-check" data-nama="${esc(u.nama.toLowerCase())}"><input class="form-check-input" type="checkbox" id="cu_${i}" value="${esc(u.nama)}">
+                <label class="form-check-label small" for="cu_${i}">${esc(u.nama)}</label></div>`).join('') || '<div class="small text-muted">Belum ada unit.</div>';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCetak')).show();
+        };
+        window.saringUnitCetak = q => { q = q.trim().toLowerCase(); document.querySelectorAll('#cUnit .form-check').forEach(el => el.classList.toggle('d-none', !!q && !el.dataset.nama.includes(q))); };
+        window.centangUnitCetak = on => document.querySelectorAll('#cUnit .form-check').forEach(el => { const i = el.querySelector('input'); if (!el.classList.contains('d-none') || !on) i.checked = on; });
+
+        window.cetakKosong = async function() {
+            const unit = [...document.querySelectorAll('#cUnit input:checked')].map(i => i.value);
+            const butir = S.butir.filter(b => b.aktif);
+            if (!butir.length) return Swal.fire('Belum ada unsur aktif', '', 'warning');
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCetak')).hide();
+            const inst = await institusi();
+            cetakHTML((unit.length ? unit : ['']).map(u => lembarCeklis(inst, u, butir, null)).join(''));
+        };
+
+        window.cetakSesi = async function(id) {
+            await tuntaskanSimpan();
+            let sesi = S.aktif && S.aktif.id === id ? S.aktif : S.sesi.find(s => s.id === id);
+            let hasil = S.aktif && S.aktif.id === id ? S.hasil : null;
+            if (!hasil) {
+                const r = await ambilSemua(() => supabaseClient.from('supervisi_pmkp_hasil').select('*').eq('id_sesi', id).order('urut').order('id'));
+                if (r.error) return Swal.fire('Gagal', pesanError(r.error), 'error');
+                hasil = r.data || [];
+            }
+            cetakHTML(lembarCeklis(await institusi(), sesi.unit_kerja, hasil, sesi));
+        };
+
+        window.cetakRekap = async function() {
+            let d;
+            try { d = await dataRekap(); } catch (e) { return Swal.fire('Gagal', pesanError(e), 'error'); }
+            if (!d.unit.length) return Swal.fire('Belum ada data', 'Belum ada unit dengan formulir wajib.', 'info');
+            const inst = await institusi();
+            cetakHTML(`<div>${kopLaporanHTML(inst, 'REKAP SUPERVISI PENINGKATAN MUTU DAN KESELAMATAN PASIEN', `${d.fu ? d.fu + ' · ' : ''}${d.labelP} ${S.tahun}`)}
+                <p style="font-size:10pt">${d.sesi.length} supervisi selesai di ${d.unit.filter(u => u.n).length} dari ${d.unit.length} unit yang memiliki formulir indikator wajib. Kepatuhan rata-rata <b>${fmtP(d.rata)}</b>; ${d.temuan.length} unsur bernilai Tidak.</p>
+                <h3 class="rk">A. Hasil supervisi terakhir per unit</h3>
+                <table class="rk"><thead><tr><th>Unit</th><th>Sup.</th><th>Terakhir</th><th>Kepatuhan</th>${d.kolom.map(c => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>
+                ${d.unit.map(u => `<tr><td>${esc(u.nama)}</td><td style="text-align:center">${u.n || '-'}</td><td>${u.n ? tgl(u.akhir) : 'belum disupervisi'}</td><td style="text-align:center">${u.n ? fmtP(u.kAkhir) : ''}</td>
+                    ${d.kolom.map(c => { const v = u.sel.get(kunciUnsur(c)); return `<td style="text-align:center" class="${v === 'ya' ? 'sel-ya' : v === 'tidak' ? 'sel-tidak' : ''}">${v === 'ya' ? '✓' : v === 'tidak' ? '✗' : ''}</td>`; }).join('')}</tr>`).join('')}
+                </tbody></table>
+                <div style="font-size:7.5pt;font-family:Arial,sans-serif">${d.kolom.map(c => `<b>${esc(c.label)}</b> ${esc(c.unsur)}`).join(' &nbsp;·&nbsp; ')}</div>
+                <h3 class="rk">B. Kepatuhan per unsur</h3>
+                <table class="rk"><thead><tr><th>No.</th><th>Unsur</th><th>Ya / dinilai</th><th>Kepatuhan</th></tr></thead><tbody>
+                ${d.kolom.filter(c => c.n).map(c => `<tr><td style="text-align:center">${esc(c.label)}</td><td>${esc(c.unsur)}</td><td style="text-align:center">${c.ya}/${c.n}</td><td style="text-align:center">${fmtP(persen(c.ya, c.n))}</td></tr>`).join('') || '<tr><td colspan="4">Belum ada supervisi selesai.</td></tr>'}
+                </tbody></table>
+                <h3 class="rk">C. Permasalahan &amp; tindak lanjut</h3>
+                ${d.temuan.length ? `<table class="rk"><thead><tr><th>Tanggal</th><th>Unit</th><th>Unsur</th><th>Permasalahan</th><th>Tindak lanjut</th></tr></thead><tbody>
+                ${d.temuan.map(h => `<tr><td style="white-space:nowrap">${tgl(h.sesi.tanggal)}</td><td>${esc(h.sesi.unit_kerja)}</td><td>${esc(h.unsur)}</td><td>${esc(h.permasalahan || '')}</td><td>${esc(h.tindak_lanjut || '')}</td></tr>`).join('')}</tbody></table>` : '<p>Tidak ada unsur bernilai Tidak.</p>'}
+                ${ttdHTML(inst, [{ jabatan: 'Ketua Komite Mutu dan Keselamatan Pasien', nama: inst.ketua_komite_nama, nip: inst.ketua_komite_nip }])}</div>`);
+        };
+    </script>
+</body>
+</html>

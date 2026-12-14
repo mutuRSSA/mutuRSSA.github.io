@@ -227,6 +227,18 @@ function ldBagianSupervisi(sv) {
             sv.temuan.slice(0, 20).map(t => [t.unit, t.risiko, t.langkah, t.temuan])) : [])
     ];
 }
+// Ceklis Supervisi PMKP di bagian Keandalan Data. Snapshot lama (sebelum fitur ini) tidak punya data -> tidak ditampilkan.
+function ldBagianSupervisiPmkp(sp) {
+    if (!sp) return [];
+    if (!sp.sesi) return [ldP('Supervisi PMKP ke unit: belum ada sesi supervisi yang diselesaikan pada periode ini.')];
+    return [
+        ldP(`Supervisi PMKP ke unit (pengelolaan indikator mutu): ${sp.sesi} sesi pada ${sp.unit} unit; ${sp.ya} dari ${sp.butir} unsur ceklis terpenuhi (kepatuhan ${ldAngka(sp.kepatuhan, '%')}), ${sp.tidak} belum terpenuhi.`),
+        ...ldTabel([{ judul: 'Unit', lebar: 3 }, { judul: 'Sesi', lebar: 0.8, rata: 'tengah' }, { judul: 'Unsur Ya / dinilai', lebar: 1.6, rata: 'tengah' }, { judul: 'Kepatuhan', lebar: 1.1, rata: 'tengah' }],
+            sp.perUnit.map(u => [u.unit, String(u.sesi), `${u.ya} / ${u.butir}`, { teks: ldAngka(u.kepatuhan, '%'), warna: u.kepatuhan < 100 ? 'B42318' : undefined }])),
+        ...(sp.temuan.length ? ldTabel([{ judul: 'Unit', lebar: 1.6 }, { judul: 'Unsur', lebar: 2.4 }, { judul: 'Permasalahan', lebar: 2.4 }, { judul: 'Tindak lanjut', lebar: 2.4 }],
+            sp.temuan.slice(0, 25).map(t => [t.unit, t.unsur, t.permasalahan, t.tindakLanjut || '-'])) : [])
+    ];
+}
 function ldNarasi(narasi, kunci) { return (narasi && narasi[kunci]) || {}; }
 function ldBagianNarasi(n, o = {}) {
     const out = [];
@@ -393,6 +405,7 @@ Pembahasan per komponen dan pembahasan terintegrasi disusun dengan bantuan anali
             m.kepatuhan.perUnit.map(k => [k.unit, String(k.formulir), `${k.terisi} / ${k.wajib}`, { teks: ldAngka(k.persen, '%'), warna: k.persen < 100 ? 'B42318' : undefined }])),
         ...(m.validasi.daftar.length ? ldTabel([{ judul: 'Indikator', lebar: 3 }, { judul: 'Unit', lebar: 2 }, { judul: 'Bulan', lebar: 1.1 }, { judul: 'Akurasi', lebar: 1, rata: 'tengah' }, { judul: 'Hasil', lebar: 1.2, rata: 'tengah' }],
             m.validasi.daftar.map(v => [v.judul, v.unit, v.bulan, ldAngka(v.akurasi, '%'), { teks: v.status, warna: v.status === 'VALID' ? '0B7A0B' : 'B42318' }])) : []),
+        ...ldBagianSupervisiPmkp(m.supervisiPmkp),
         ldJudul(`${hm(2)}. Pembahasan Komponen Mutu`, 2), ...ldBagianNarasi(nMutu));
 
     // ---- BAB III KESELAMATAN PASIEN ----
@@ -559,6 +572,8 @@ function ldSeksiUnit(snap, unit, umpan, inst, meta = {}) {
             { kosong: 'Unit tidak melaporkan indikator pada periode ini.' }),
         ldJudul('C. Kepatuhan Pelaporan dan Validasi Data', 2),
         ldP(`Kepatuhan pelaporan: ${u.kepatuhan ? `${ldAngka(u.kepatuhan.persen, '%')} (${u.kepatuhan.terisi} dari ${u.kepatuhan.wajib} formulir-bulan)` : 'unit tidak memiliki formulir wajib'}. Validasi data: ${u.validasi.sesi} sesi${u.validasi.tidakValid ? `, ${u.validasi.tidakValid} tidak valid` : ''}.`),
+        ...(u.supervisiPmkp && u.supervisiPmkp.sesi ? [ldP(`Supervisi PMKP oleh Komite: ${u.supervisiPmkp.sesi} kali; ${u.supervisiPmkp.ya} dari ${u.supervisiPmkp.butir} unsur terpenuhi (kepatuhan ${ldAngka(u.supervisiPmkp.kepatuhan, '%')}).`),
+            ...(u.supervisiPmkp.temuan.length ? ldDaftar(u.supervisiPmkp.temuan) : [])] : []),
         ldJudul('D. Insiden Keselamatan Pasien', 2),
         ldP(`Insiden terkait unit: ${u.insiden.terkait} (${Object.entries(u.insiden.jenis).map(([j, n]) => `${j} ${n}`).join(', ') || '-'}); grading merah/kuning: ${u.insiden.merahKuning}. Laporan yang dikirim unit: ${u.insiden.dilaporkan}${u.insiden.terlambatLapor ? `, ${u.insiden.terlambatLapor} di antaranya lebih dari 2x24 jam` : ''}.${u.insiden.tipe.length ? ' Tipe: ' + u.insiden.tipe.join(', ') + '.' : ''}`),
         ldJudul('E. Manajemen Risiko', 2),

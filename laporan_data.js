@@ -171,6 +171,19 @@ async function lapKumpulkanSumber(p, log = () => {}) {
             .in('id_sesi', idSup.slice(i, i + 80)).eq('status', 'tidak_sesuai').order('id'), catatan));
     }
 
+    // Ceklis Supervisi PMKP (indikator mutu unit): sesi Selesai dalam periode + unsur bernilai Tidak
+    log('Membaca hasil supervisi PMKP...');
+    const supervisiPmkp = await lapAmbilOpsional('Supervisi PMKP', () => supabaseClient.from('supervisi_pmkp_sesi')
+        .select('id, unit_kerja, tanggal, jml_butir, jml_ya, jml_tidak, kepatuhan')
+        .eq('status', 'selesai').gte('tanggal', p.awal).lte('tanggal', p.akhir).order('tanggal').order('id'), catatan);
+    let temuanPmkp = [];
+    const idPmkp = supervisiPmkp.map(x => x.id);
+    for (let i = 0; i < idPmkp.length; i += 80) {
+        temuanPmkp = temuanPmkp.concat(await lapAmbilOpsional('Temuan supervisi PMKP', () => supabaseClient.from('supervisi_pmkp_hasil')
+            .select('id, id_sesi, urut, nomor, unsur, permasalahan, tindak_lanjut')
+            .in('id_sesi', idPmkp.slice(i, i + 80)).eq('hasil', 'tidak').order('id'), catatan));
+    }
+
     log('Membaca tindak lanjut laporan sebelumnya...');
     const [laporanLain, tindakLanjutLaporan] = await Promise.all([
         lapAmbilOpsional('Laporan periodik', () => supabaseClient.from('laporan_periodik').select('id, jenis, tahun, nomor, judul, status, disposisi_direktur, tanggal_disposisi').order('tahun'), catatan),
@@ -179,7 +192,7 @@ async function lapKumpulkanSumber(p, log = () => {}) {
 
     return { p, ps, pl, master, unit, formulir, pdsa, capKini, capSebelum, capTahunLalu, kepatuhan, kunci, validasi,
              insiden, insidenSebelum, insidenTahunLalu, tindakLanjutInsiden, periodeSurvei, surveiDipakai, stafSurvei, jawabanSurvei,
-             risiko, tindakanRisiko, reviewRisiko, profil, sk, fmea, supervisi, temuanSupervisi, laporanLain, tindakLanjutLaporan, catatan, hariIni: lapHariIni() };
+             risiko, tindakanRisiko, reviewRisiko, profil, sk, fmea, supervisi, temuanSupervisi, supervisiPmkp, temuanPmkp, laporanLain, tindakLanjutLaporan, catatan, hariIni: lapHariIni() };
 }
 
 // Survei yang dilaporkan: periode yang beririsan dengan periode laporan; bila tidak ada,
@@ -199,6 +212,7 @@ function lapPilihSurvei(p, daftar) {
 function lapSusunSnapshot(S) {
     const p = S.p;
     const mutu = lapSusunMutu(S);
+    mutu.supervisiPmkp = lapSusunSupervisiPmkp(S.supervisiPmkp || [], S.temuanPmkp || []);
     const insiden = lapSusunInsiden(S);
     const budaya = lapSusunBudaya(S);
     const risiko = lapSusunRisiko(S);
@@ -540,6 +554,26 @@ function lapSusunSupervisi(sesi, temuan) {
     };
 }
 
+// Ringkasan Ceklis Supervisi PMKP (sesi Selesai). Kepatuhan = unsur Ya / unsur dinilai.
+// Snapshot lama (sebelum fitur ini) tidak punya mutu.supervisiPmkp -> bagian laporan dilewati.
+function lapSusunSupervisiPmkp(sesi, temuan) {
+    const jml = (xs, k) => xs.reduce((a, x) => a + (Number(x[k]) || 0), 0);
+    const unitSesi = new Map(sesi.map(x => [x.id, x.unit_kerja]));
+    const perUnit = Object.entries(lapHitung(sesi, x => x.unit_kerja || '-')).map(([unit, n]) => {
+        const xs = sesi.filter(x => (x.unit_kerja || '-') === unit);
+        const butir = jml(xs, 'jml_butir'), ya = jml(xs, 'jml_ya');
+        return { unit, sesi: n, butir, ya, tidak: jml(xs, 'jml_tidak'), kepatuhan: lapPersen(ya, butir) };
+    }).sort((a, b) => (a.kepatuhan ?? 101) - (b.kepatuhan ?? 101) || a.unit.localeCompare(b.unit, 'id'));
+    const perUnsur = Object.entries(lapHitung(temuan, h => String(h.unsur || '-').trim()))
+        .map(([unsur, n]) => ({ unsur, tidak: n })).sort((a, b) => b.tidak - a.tidak || a.unsur.localeCompare(b.unsur, 'id'));
+    const butir = jml(sesi, 'jml_butir'), ya = jml(sesi, 'jml_ya');
+    return {
+        sesi: sesi.length, unit: perUnit.length, butir, ya, tidak: jml(sesi, 'jml_tidak'), kepatuhan: lapPersen(ya, butir),
+        perUnit, perUnsur,
+        temuan: temuan.map(h => ({ unit: unitSesi.get(h.id_sesi) || '-', unsur: h.unsur || '-', permasalahan: h.permasalahan || '-', tindakLanjut: h.tindak_lanjut || '' }))
+    };
+}
+
 function lapRpnBaris(row) {
     const n = c => parseInt(row[c]);
     const awal = (n(3) || 0) * (n(5) || 0) * (n(7) || 0);
@@ -631,6 +665,7 @@ function lapSusunUnit(snap, S) {
     S.insiden.forEach(r => { nama.add(lapUnitInsiden(r)); if (r.unit_pelapor) nama.add(r.unit_pelapor); });
     S.risiko.forEach(r => r.unit_kerja && nama.add(r.unit_kerja));
     (S.supervisi || []).forEach(x => x.unit_kerja && nama.add(x.unit_kerja));
+    (S.supervisiPmkp || []).forEach(x => x.unit_kerja && nama.add(x.unit_kerja));
     nama.delete('Tidak diketahui'); nama.delete('-'); nama.delete('');
     const hariIni = S.hariIni;
     const out = {};
@@ -669,6 +704,14 @@ function lapSusunUnit(snap, S) {
                 return { sesi: xs.length, butir, sesuai, tidakSesuai: butir - sesuai, kepatuhan: lapPersen(sesuai, butir),
                          temuan: (S.temuanSupervisi || []).filter(h => ids.has(h.id_sesi)).map(h => `${h.langkah || '-'}: ${h.temuan || '-'}`).slice(0, 6) };
             })(),
+            supervisiPmkp: (() => {
+                const xs = (S.supervisiPmkp || []).filter(x => x.unit_kerja === u);
+                const ids = new Set(xs.map(x => x.id));
+                const butir = xs.reduce((a, x) => a + (Number(x.jml_butir) || 0), 0), ya = xs.reduce((a, x) => a + (Number(x.jml_ya) || 0), 0);
+                return { sesi: xs.length, butir, ya, tidak: butir - ya, kepatuhan: lapPersen(ya, butir),
+                         temuan: (S.temuanPmkp || []).filter(h => ids.has(h.id_sesi))
+                             .map(h => `${h.unsur || '-'}: ${h.permasalahan || '-'}${h.tindak_lanjut ? ` (tindak lanjut: ${h.tindak_lanjut})` : ''}`).slice(0, 8) };
+            })(),
             pdsa: { perlu: tidak.length, berjalan: tidak.filter(x => x.pdsa && x.pdsa.status === 'berjalan').length, belum: tidak.filter(x => !x.pdsa || x.pdsa.status === 'belum').length }
         };
         // Sinyal lintas komponen (unit prioritas)
@@ -679,9 +722,11 @@ function lapSusunUnit(snap, S) {
         if (data.risiko.tindakanTerlambat) sinyal.push(`${data.risiko.tindakanTerlambat} tindakan risiko terlambat`);
         if (kep && kep.persen !== null && kep.persen < 80) sinyal.push(`kepatuhan lapor ${kep.persen}%`);
         if (data.validasi.tidakValid) sinyal.push(`${data.validasi.tidakValid} validasi tidak valid`);
+        const sp = data.supervisiPmkp, spRendah = sp.sesi > 0 && sp.kepatuhan !== null && sp.kepatuhan < 75;
+        if (spRendah) sinyal.push(`supervisi PMKP ${sp.kepatuhan}%`);
         data.sinyal = sinyal;
         data.skorPrioritas = tidak.length + data.insiden.merahKuning * 2 + data.risiko.tinggiEkstrem + data.risiko.tindakanTerlambat
-            + (kep && kep.persen !== null && kep.persen < 80 ? 2 : 0) + data.validasi.tidakValid * 2;
+            + (kep && kep.persen !== null && kep.persen < 80 ? 2 : 0) + data.validasi.tidakValid * 2 + (spRendah ? 1 : 0);
         data.aktif = ind.length > 0 || ins.length > 0 || lapor.length > 0 || rsk.length > 0 || !!kep;
         out[u] = data;
     });
@@ -756,6 +801,10 @@ function lapSaranAturan(u) {
         perhatian.push(`Supervisi risiko Komite: ${u.supervisi.tidakSesuai} dari ${u.supervisi.butir} langkah mitigasi tidak sesuai (kepatuhan ${lapFmt(u.supervisi.kepatuhan, '%')}).`);
         saran.push('Tindak lanjuti temuan supervisi risiko (lihat Hasil Supervisi Komite di Risk Register) dan perbarui rencana penanganannya.');
     } else if (u.supervisi && u.supervisi.sesi && u.supervisi.butir) apresiasi.push(`Seluruh ${u.supervisi.butir} langkah mitigasi risiko sesuai saat supervisi Komite.`);
+    if (u.supervisiPmkp && u.supervisiPmkp.tidak) {
+        perhatian.push(`Supervisi PMKP Komite: ${u.supervisiPmkp.tidak} dari ${u.supervisiPmkp.butir} unsur belum terpenuhi (kepatuhan ${lapFmt(u.supervisiPmkp.kepatuhan, '%')}).`);
+        saran.push('Jalankan tindak lanjut hasil supervisi PMKP (lihat Hasil Supervisi PMKP di menu Kepatuhan Pelaporan): PIC mutu, pemahaman kamus indikator, pengumpulan data, dan sosialisasi capaian ke seluruh staf.');
+    } else if (u.supervisiPmkp && u.supervisiPmkp.sesi && u.supervisiPmkp.butir) apresiasi.push(`Seluruh ${u.supervisiPmkp.butir} unsur supervisi PMKP Komite terpenuhi.`);
     if (u.validasi.tidakValid) { perhatian.push(`${u.validasi.tidakValid} hasil validasi data TIDAK VALID.`); saran.push('Tinjau cara pengisian data bersama validator dan perbaiki definisi operasional di unit.'); }
     return { ringkasan: '', apresiasi, perhatian, saran: [...new Set(saran)], sumber: 'aturan' };
 }
@@ -782,7 +831,12 @@ function lapNarasiAturan(tugas, snap) {
             if (beruntun.length || memburuk.length) pemb.push(`${beruntun.length} indikator tidak tercapai di seluruh bulan periode ini dan ${memburuk.length} indikator memburuk dibanding ${SB}.`);
             pemb.push(`Dari ${m.pdsa.perlu} indikator yang memerlukan perbaikan, ${m.pdsa.berjalan} memiliki PDSA berjalan, ${m.pdsa.selesai} PDSA selesai, dan ${m.pdsa.belum} belum memiliki PDSA.`);
             pemb.push(`Kepatuhan pelaporan data ${m.kepatuhan.persen === null ? 'belum dapat dinilai' : lapFmt(m.kepatuhan.persen, '%') + ` (${m.kepatuhan.unitLengkap} dari ${m.kepatuhan.jumlahUnit} unit lengkap)`}. Validasi data: ${m.validasi.sesi} sesi, ${m.validasi.valid} valid dan ${m.validasi.tidakValid} tidak valid; ${m.validasi.cakupanRs.tervalidasi} dari ${m.validasi.cakupanRs.total} indikator INM/IMP-RS tervalidasi.`);
+            const sp = m.supervisiPmkp;
+            if (sp && sp.sesi) pemb.push(`Supervisi PMKP ke unit dilakukan ${sp.sesi} kali pada ${sp.unit} unit: ${sp.ya} dari ${sp.butir} unsur ceklis terpenuhi (kepatuhan ${lapFmt(sp.kepatuhan, '%')})${sp.perUnsur.length ? `; unsur yang paling sering belum terpenuhi: ${sp.perUnsur.slice(0, 3).map(x => `${x.unsur} (${x.tidak})`).join('; ')}` : ''}.`);
+            else if (sp) pemb.push('Belum ada supervisi PMKP ke unit yang diselesaikan pada periode ini.');
             const rek = [];
+            if (sp && sp.tidak) rek.push({ uraian: 'Memantau tindak lanjut unsur supervisi PMKP yang belum terpenuhi di unit.', penanggung_jawab: 'Kepala unit, PIC mutu & Komite Mutu', prioritas: 'sedang' });
+            if (sp && !sp.sesi) rek.push({ uraian: 'Menjadwalkan supervisi PMKP (pengelolaan indikator mutu) ke unit.', penanggung_jawab: 'Komite Mutu', prioritas: 'sedang' });
             if (m.pdsa.belum) rek.push({ uraian: `Menyusun PDSA untuk ${m.pdsa.belum} indikator yang tidak tercapai dan belum memiliki PDSA.`, penanggung_jawab: 'Kepala unit & PIC mutu', prioritas: 'tinggi' });
             if (m.kepatuhan.persen !== null && m.kepatuhan.persen < 100) rek.push({ uraian: 'Meningkatkan kelengkapan pelaporan data indikator oleh unit sebelum periode dikunci.', penanggung_jawab: 'Komite Mutu & kepala unit', prioritas: 'sedang' });
             if (m.validasi.cakupanRs.tervalidasi < m.validasi.cakupanRs.total) rek.push({ uraian: 'Menuntaskan validasi data seluruh indikator INM dan IMP-RS.', penanggung_jawab: 'Komite Mutu', prioritas: 'sedang' });
@@ -878,7 +932,11 @@ function lapKonteksAI(tugas, snap, hasilAI = {}, unit = null) {
                              contoh: m.pdsa.daftar.slice(0, 8).map(d => ({ indikator: d.judul, unit: d.unit, fase: d.fase, masalah: d.masalah, rencana: d.rencana, sebelum: d.sebelum, sesudah: d.sesudah })) },
                      validasi: { sesi: m.validasi.sesi, valid: m.validasi.valid, tidak_valid: m.validasi.tidakValid, rerata_akurasi: m.validasi.rerataAkurasi, cakupan_inm_imprs: m.validasi.cakupanRs },
                      kepatuhan: { persen: m.kepatuhan.persen, unit_lengkap: m.kepatuhan.unitLengkap, jumlah_unit: m.kepatuhan.jumlahUnit,
-                                  unit_terendah: m.kepatuhan.perUnit.filter(k => k.persen < 100).slice(0, 10).map(k => ({ unit: k.unit, persen: k.persen })) } };
+                                  unit_terendah: m.kepatuhan.perUnit.filter(k => k.persen < 100).slice(0, 10).map(k => ({ unit: k.unit, persen: k.persen })) },
+                     supervisi_pmkp: m.supervisiPmkp ? { sesi_selesai: m.supervisiPmkp.sesi, unit_disupervisi: m.supervisiPmkp.unit, unsur_dinilai: m.supervisiPmkp.butir,
+                         ya: m.supervisiPmkp.ya, tidak: m.supervisiPmkp.tidak, kepatuhan_persen: m.supervisiPmkp.kepatuhan,
+                         per_unit: m.supervisiPmkp.perUnit.slice(0, 8), unsur_sering_tidak: m.supervisiPmkp.perUnsur.slice(0, 5),
+                         temuan: m.supervisiPmkp.temuan.slice(0, 8).map(x => ({ unit: x.unit, unsur: String(x.unsur).slice(0, 120), permasalahan: String(x.permasalahan).slice(0, 200) })) } : null };
         }
         case 'keselamatan':
             return { pembanding: snap.pembanding, total: ins.total, ikp: ins.ikp, jenis: ins.jenis, grading_ikp: ins.grading, merah_kuning: ins.grading.Merah + ins.grading.Kuning, bulanan: ins.bulanan,
@@ -918,7 +976,7 @@ function lapKonteksAI(tugas, snap, hasilAI = {}, unit = null) {
         case 'unit': {
             const u = snap.unit[unit];
             return { unit, periode: snap.periode.label, kepatuhan: u.kepatuhan, indikator: u.indikator.daftar.slice(0, 25), insiden: u.insiden, risiko: u.risiko,
-                     supervisi_risiko: u.supervisi || null, validasi: u.validasi, pdsa: u.pdsa, catatan_awal: lapSaranAturan(u) };
+                     supervisi_risiko: u.supervisi || null, supervisi_pmkp: u.supervisiPmkp || null, validasi: u.validasi, pdsa: u.pdsa, catatan_awal: lapSaranAturan(u) };
         }
     }
     return {};

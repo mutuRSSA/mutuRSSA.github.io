@@ -57,6 +57,17 @@
 
         <div class="row g-3 mb-3" id="ringkasan"></div>
 
+        <!-- HASIL SUPERVISI PMKP (umpan balik Ceklis Supervisi PMKP untuk unit) -->
+        <div class="card-custom p-3 mb-3 d-none" id="kartuSupervisiPmkp">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                <div>
+                    <h6 class="fw-bold mb-1"><i class="fas fa-user-check text-primary me-2"></i> Hasil Supervisi PMKP Komite</h6>
+                    <p class="text-muted small mb-0">Hasil supervisi Komite Mutu tentang pengelolaan indikator mutu unit (kamus indikator, PIC mutu, pengumpulan &amp; pelaporan data, sosialisasi capaian). Unsur <b>Tidak</b> beserta tindak lanjutnya perlu dijalankan unit.</p>
+                </div>
+            </div>
+            <div id="isiSupervisiPmkp" class="small text-muted"><i class="fas fa-spinner fa-spin me-1"></i> Memuat...</div>
+        </div>
+
         <div class="card-custom p-3">
             <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
                 <div class="input-group input-group-sm" style="max-width: 260px;">
@@ -95,7 +106,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js?v=20261214b"></script>
     <script src="auth.js?v=20261214"></script>
-    <script src="components.js?v=20261214c"></script>
+    <script src="components.js?v=20261214d"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
     <script>
@@ -118,7 +129,52 @@
             if (!supabaseClient) return;
             await muatReferensi();
             await muatData();
+            muatSupervisiPmkp();
         });
+
+        // Umpan balik Ceklis Supervisi PMKP. RLS: unit hanya menerima sesi Selesai milik unitnya;
+        // Komite mengelola supervisi di halaman Ceklis Supervisi PMKP.
+        async function muatSupervisiPmkp() {
+            const kartu = document.getElementById('kartuSupervisiPmkp'), kotak = document.getElementById('isiSupervisiPmkp');
+            if (admin) {
+                const halaman = sesi.allowed_pages || [];
+                if (!halaman.includes('supervisi_pmkp.html')) return;
+                kartu.classList.remove('d-none');
+                kotak.innerHTML = 'Supervisi PMKP ke unit dikelola di halaman <a href="supervisi_pmkp.html" class="fw-bold">Ceklis Supervisi PMKP</a>. Unit melihat hasil supervisinya di bagian ini setelah supervisi diselesaikan.';
+                return;
+            }
+            try {
+                const { data: ss, error } = await supabaseClient.from('supervisi_pmkp_sesi')
+                    .select('id, unit_kerja, tanggal, jam, petugas, pj_unit, catatan, jml_butir, jml_ya, jml_tidak, kepatuhan')
+                    .eq('status', 'selesai').order('tanggal', { ascending: false }).order('id').limit(5);
+                if (error) throw error;
+                if (!ss || !ss.length) return;   // belum ada supervisi: kartu tetap tersembunyi
+                kartu.classList.remove('d-none');
+                const { data: hs, error: e2 } = await supabaseClient.from('supervisi_pmkp_hasil')
+                    .select('id, id_sesi, urut, nomor, unsur, hasil, keterangan, permasalahan, tindak_lanjut')
+                    .in('id_sesi', ss.map(x => x.id)).order('urut').order('id');
+                if (e2) throw e2;
+                const tgl = t => new Date(t + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+                const warna = p => p == null ? 'secondary' : p >= 90 ? 'success' : p >= 75 ? 'warning' : 'danger';
+                kotak.classList.remove('text-muted');
+                kotak.innerHTML = ss.map((s, i) => {
+                    const xs = (hs || []).filter(h => h.id_sesi === s.id), tidak = xs.filter(h => h.hasil === 'tidak');
+                    const ket = xs.filter(h => h.keterangan);
+                    const isi = `${tidak.length ? `<div class="table-responsive"><table class="table table-sm table-bordered mb-2"><thead class="table-light"><tr><th>Unsur</th><th>Permasalahan</th><th>Tindak lanjut</th></tr></thead><tbody>
+                            ${tidak.map(h => `<tr><td>${esc(h.unsur)}</td><td>${esc(h.permasalahan || '-')}</td><td>${esc(h.tindak_lanjut || '-')}</td></tr>`).join('')}</tbody></table></div>`
+                            : '<div class="text-success mb-2"><i class="fas fa-check-circle me-1"></i>Semua unsur terpenuhi.</div>'}
+                        ${ket.map(h => `<div><b>${esc(h.unsur)}:</b> ${esc(h.keterangan)}</div>`).join('')}
+                        ${s.catatan ? `<div class="mt-1"><b>Catatan Komite:</b> ${esc(s.catatan)}</div>` : ''}`;
+                    const judul = `${tgl(s.tanggal)} &middot; petugas ${esc(s.petugas)} &middot; <span class="badge bg-${warna(s.kepatuhan)}">${String(s.kepatuhan ?? '-').replace('.', ',')}%</span> (${s.jml_ya}/${s.jml_butir} unsur Ya)`;
+                    return i === 0 ? `<div class="fw-bold mb-1">Supervisi terakhir: ${judul}</div>${isi}`
+                        : `<details class="mt-1"><summary>${judul}</summary><div class="mt-1">${isi}</div></details>`;
+                }).join('');
+            } catch (err) {
+                if (/does not exist|schema cache/i.test(err.message || '')) return;   // migrasi belum dijalankan
+                kartu.classList.remove('d-none');
+                kotak.innerHTML = `<span class="text-danger">Gagal memuat hasil supervisi PMKP: ${esc(err.message || err)}</span>`;
+            }
+        }
 
         const labelDari = f => labelForm.get(f) || f.replace(/_/g, ' ');
 

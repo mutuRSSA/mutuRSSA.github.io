@@ -223,7 +223,7 @@ async function unduhArsipTahunExcel(tahun, opsi = {}) {
         log(`   ${rows.length} risiko, ${tind.length} tindakan, ${rev.length} review.`);
     });
 
-    // ---------------- Profil risiko RS & Ceklis Supervisi Risiko ----------------
+    // ---------------- Profil risiko RS, Ceklis Supervisi Risiko & PMKP ----------------
     await aman('Profil risiko', async () => {
         const item = await axAmbil('profil_risiko_item', 'id', q => q.eq('tahun', tahun));
         tambah('Profil Risiko RS', axSheetDariObjek(item.map((r, i) => ({ 'No': i + 1, ...axRatakan(r) }))), item.length);
@@ -240,6 +240,17 @@ async function unduhArsipTahunExcel(tahun, opsi = {}) {
         tambah('Hasil Supervisi', axSheetDariObjek(hasil.sort((x, y) => String(x.id_sesi).localeCompare(String(y.id_sesi)) || x.urut - y.urut)
             .map((h, i) => ({ 'No': i + 1, 'Unit kerja': unitSesi.get(h.id_sesi) || '', ...axRatakan(h) }))), hasil.length, 'Penilaian per langkah mitigasi');
         log(`   ${sesi.length} sesi supervisi, ${hasil.length} langkah dinilai.`);
+    });
+    await aman('Supervisi PMKP', async () => {
+        log('Arsip Excel: membaca ceklis supervisi PMKP...');
+        const sesi = await axAmbil('supervisi_pmkp_sesi', 'id', q => q.gte('tanggal', `${tahun}-01-01`).lte('tanggal', `${tahun}-12-31`));
+        tambah('Supervisi PMKP', axSheetDariObjek(sesi.map((r, i) => ({ 'No': i + 1, ...axRatakan(r, {}, ['data_pendukung']) }))), sesi.length, 'Sesi supervisi PMKP (draf & selesai)');
+        const idSesi = new Set(sesi.map(r => r.id));
+        const hasil = idSesi.size ? (await axAmbil('supervisi_pmkp_hasil', 'id')).filter(h => idSesi.has(h.id_sesi)) : [];
+        const unitSesi = new Map(sesi.map(r => [r.id, r.unit_kerja]));
+        tambah('Hasil Supervisi PMKP', axSheetDariObjek(hasil.sort((x, y) => String(x.id_sesi).localeCompare(String(y.id_sesi)) || x.urut - y.urut)
+            .map((h, i) => ({ 'No': i + 1, 'Unit kerja': unitSesi.get(h.id_sesi) || '', ...axRatakan(h, {}, ['id_butir', 'kode_data']) }))), hasil.length, 'Penilaian per unsur ceklis');
+        log(`   ${sesi.length} sesi supervisi PMKP, ${hasil.length} unsur dinilai.`);
     });
 
     // ---------------- PDSA ----------------
