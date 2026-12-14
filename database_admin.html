@@ -49,9 +49,20 @@
                         </select>
                     </div>
                     
-                    <button class="btn btn-success w-100 fw-bold py-2 shadow-sm" onclick="exportDataExcel()">
-                        <i class="fas fa-file-excel me-2"></i> Download Backup MS Excel
+                    <button class="btn btn-outline-success w-100 fw-bold py-2 shadow-sm" onclick="exportDataExcel()">
+                        <i class="fas fa-file-excel me-2"></i> Download Satu Tabel (Excel)
                     </button>
+
+                    <div class="border-top mt-4 pt-3">
+                        <label class="fw-bold mb-1"><i class="fas fa-archive text-success me-1"></i> Arsip Lengkap Satu Tahun</label>
+                        <p class="text-muted mb-2" style="font-size: 0.82rem;">Satu berkas Excel berisi seluruh data mentah tahun terpilih: data mutu per formulir (judul kolom sesuai Form Builder), capaian indikator, insiden &amp; tindak lanjut, risiko, PDSA, FMEA, validasi, dan survei budaya. Tahun yang sudah Tutup Tahun diambil dari tabel cadangan.</p>
+                        <div class="d-flex gap-2">
+                            <select id="arsip_tahun" class="form-select border-success fw-bold text-success" style="max-width: 140px;"></select>
+                            <button class="btn btn-success fw-bold flex-grow-1 shadow-sm" id="btnArsipExcel" onclick="unduhArsipExcel()">
+                                <i class="fas fa-file-download me-2"></i> Unduh Arsip Tahunan (Excel)
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -104,8 +115,10 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js?v=20261007"></script>
     <script src="engine_mutu.js?v=20261009b"></script>
+    <script src="laporan_budaya.js?v=20261212"></script>
+    <script src="arsip_excel.js?v=20261213"></script>
     <script src="auth.js?v=20261005b"></script>
-    <script src="components.js?v=20261007"></script>
+    <script src="components.js?v=20261214"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
     <script>
@@ -119,6 +132,9 @@
             selTahun.add(new Option(`Tahun Lalu (${currentYear - 1})`, currentYear - 1));
             selTahun.add(new Option(`Dua Tahun Lalu (${currentYear - 2})`, currentYear - 2));
             document.getElementById('dup_tahun').value = currentYear;
+            const selArsip = document.getElementById('arsip_tahun');
+            for (let t = currentYear; t >= currentYear - 5; t--) selArsip.add(new Option(t, t));
+            selArsip.value = currentYear - 1;
             supabaseClient.from('setup_formulir').select('id_form').order('id_form').then(({ data }) => {
                 const sel = document.getElementById('dup_form');
                 (data || []).forEach(f => sel.add(new Option(f.id_form, f.id_form)));
@@ -244,6 +260,28 @@
             }
         };
 
+        // Arsip lengkap satu tahun (arsip_excel.js)
+        window.unduhArsipExcel = async function() {
+            const tahun = parseInt(document.getElementById('arsip_tahun').value, 10);
+            const btn = document.getElementById('btnArsipExcel');
+            btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Menyusun arsip...';
+            document.getElementById('terminalBox').style.display = 'block';
+            document.getElementById('terminalLog').innerHTML = '';
+            try {
+                logTerminal(`=== ARSIP DATA MENTAH TAHUN ${tahun} ===`);
+                const h = await unduhArsipTahunExcel(tahun, { log: logTerminal });
+                const isi = h.sheet.filter(x => x.baris > 0);
+                Swal.fire({ title: 'Arsip diunduh', icon: h.peringatan.length ? 'warning' : 'success',
+                    html: `<div class="text-start small"><b>${esc(h.namaBerkas)}</b><br>${isi.length} sheet berisi data${h.peringatan.length ? `<br><span class="text-danger">Dilewati: ${h.peringatan.map(esc).join('<br>')}</span>` : ''}</div>` });
+            } catch (err) {
+                console.error(err);
+                logTerminal('❌ Gagal menyusun arsip: ' + (err.message || err));
+                Swal.fire('Gagal', esc(err.message || 'Terjadi kesalahan saat menyusun arsip Excel.'), 'error');
+            } finally {
+                btn.disabled = false; btn.innerHTML = '<i class="fas fa-file-download me-2"></i> Unduh Arsip Tahunan (Excel)';
+            }
+        };
+
         // ==========================================
         // 2. FITUR EKSEKUSI TUTUP TAHUN & PURGE
         // ==========================================
@@ -252,7 +290,10 @@
             
             Swal.fire({
                 title: 'PERINGATAN KERAS!',
-                html: `Anda akan melakukan Proses Tutup Tahun untuk <b>${tahun}</b>.<br><br>Sistem akan menyimpan ringkasan capaian per bulan, lalu <b>memindahkan</b> seluruh data mentah tahun ini dari tabel aktif ke tabel cadangan <code>data_mutu_harian_arsip</code>.<br><br>Data mentah tidak lagi tampil di aplikasi, tetapi masih bisa dipulihkan oleh admin database.<br><br>Sebaiknya download Backup Excel terlebih dahulu. Lanjutkan?`,
+                html: `Anda akan melakukan Proses Tutup Tahun untuk <b>${tahun}</b>.<br><br>Sistem akan menyimpan ringkasan capaian per bulan, lalu <b>memindahkan</b> seluruh data mentah tahun ini dari tabel aktif ke tabel cadangan <code>data_mutu_harian_arsip</code>.<br><br>Data mentah tidak lagi tampil di aplikasi, tetapi masih bisa dipulihkan oleh admin database.
+                    <div class="form-check text-start mt-3 p-2 ps-5 border rounded bg-light"><input class="form-check-input" type="checkbox" id="chkArsipSebelum" checked>
+                    <label class="form-check-label small" for="chkArsipSebelum"><b>Unduh Arsip Data Mentah ${tahun} (Excel) terlebih dahulu</b> — proses dihentikan bila arsip gagal disusun.</label></div><br>Lanjutkan?`,
+                preConfirm: () => ({ arsip: document.getElementById('chkArsipSebelum').checked }),
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonColor: '#dc3545',
@@ -261,12 +302,12 @@
                 cancelButtonText: 'Batalkan'
             }).then(async (result) => {
                 if (result.isConfirmed) {
-                    jalankanEnginePurge(tahun);
+                    jalankanEnginePurge(tahun, result.value && result.value.arsip);
                 }
             });
         };
 
-        async function jalankanEnginePurge(tahun) {
+        async function jalankanEnginePurge(tahun, unduhArsip) {
             const btn = document.getElementById('btnPurge');
             btn.disabled = true; btn.innerHTML = '<div class="loader-ai me-2"></div> Memproses...';
             document.getElementById('terminalBox').style.display = 'block';
@@ -274,6 +315,17 @@
 
             try {
                 logTerminal(`=== MEMULAI SIKLUS TUTUP TAHUN ${tahun} ===`);
+
+                if (unduhArsip) {
+                    logTerminal(`0. Mengunduh Arsip Data Mentah ${tahun} (Excel) sebelum data dipindahkan...`);
+                    const arsip = await unduhArsipTahunExcel(tahun, { log: m => logTerminal('   ' + m) });
+                    if (arsip.peringatan.length) {
+                        const lanjut = await Swal.fire({ title: 'Arsip tidak lengkap', icon: 'warning', showCancelButton: true, confirmButtonText: 'Tetap lanjutkan Tutup Tahun', cancelButtonText: 'Hentikan', confirmButtonColor: '#dc3545',
+                            html: `<div class="text-start small">Arsip ${esc(arsip.namaBerkas)} sudah diunduh, tetapi bagian berikut gagal dibaca:<br>${arsip.peringatan.map(esc).join('<br>')}</div>` });
+                        if (!lanjut.isConfirmed) throw new Error('Dihentikan karena arsip Excel tidak lengkap.');
+                    }
+                    logTerminal(`   Arsip tersimpan sebagai ${arsip.namaBerkas}. Pastikan berkas ada di folder Unduhan sebelum melanjutkan.`);
+                }
                 
                 logTerminal("1. Memuat Master Kamus Indikator...");
                 const masterIndikator = await ambilSemuaBaris(() => supabaseClient.from('master_indikator').select('*').order('id_indikator'));
@@ -289,7 +341,8 @@
 
                 logTerminal("3. Database menghitung Numerator, Denominator & Capaian per INDIKATOR x UNIT x BULAN...");
                 logTerminal("   (fungsi hitung_capaian_mutu — sama persis dengan Laporan Mutu)");
-                const hasilDb = await ambilSemuaBaris(() => supabaseClient.rpc('hitung_capaian_mutu', { p_tahun: tahun }).order('id_indikator').order('unit_kerja').order('bulan'));
+                // Per bulan (setahun sekaligus melewati batas waktu query database)
+                const hasilDb = await hitungCapaianTahunan(tahun, logTerminal);
                 const dataArsip = susunRingkasanDariHasil(tahun, masterIndikator, hasilDb);
                 logTerminal(`Selesai. ${dataArsip.length} ringkasan (indikator x unit x bulan) siap dibekukan.`);
 

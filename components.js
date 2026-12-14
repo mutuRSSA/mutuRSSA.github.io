@@ -174,6 +174,7 @@ function loadNavigation() {
                     <a href="dasbor_budaya.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-danger border-0 mt-1" id="menu-dasbor-budaya" style="font-size: 0.95rem;"><i class="fas fa-spider me-2"></i> Analitik Budaya</a>
                     <a href="dasbor_risiko.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-danger border-0 mt-1" id="menu-dasbor-risiko" style="font-size: 0.95rem;"><i class="fas fa-broadcast-tower me-2"></i> Supervisi Risiko RS</a>
                     <a href="profil_risiko_rs.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-danger border-0" id="menu-profil-risiko" style="font-size: 0.95rem;"><i class="fas fa-crown me-2"></i> Profil Risiko RS</a>
+                    ${allowedPages.includes("ceklis_supervisi.html") ? `<a href="ceklis_supervisi.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-danger border-0" id="menu-ceklis-supervisi" style="font-size: 0.95rem;"><i class="fas fa-clipboard-list me-2"></i> Ceklis Supervisi Risiko</a>` : ''}
                     <a href="daftar_fmea.html" class="list-group-item list-group-item-action py-2 ps-5 admin-link text-danger border-0" id="menu-daftar-fmea" style="font-size: 0.95rem;"><i class="fas fa-project-diagram me-2"></i> Arsip Proyek FMEA</a>
                 </div>
             </div>
@@ -253,6 +254,7 @@ function loadNavigation() {
     else if (page === 'analisis_sederhana.html' || page === 'analisis_rca.html') { document.getElementById('menu-daftar-ikp')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
     else if (page === 'dasbor_budaya.html') { document.getElementById('menu-dasbor-budaya')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
     else if (page === 'dasbor_risiko.html') { document.getElementById('menu-dasbor-risiko')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
+    else if (page === 'ceklis_supervisi.html') { document.getElementById('menu-ceklis-supervisi')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
     else if (page === 'profil_risiko_rs.html') { document.getElementById('menu-profil-risiko')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
     else if (page === 'daftar_fmea.html' || page === 'fmea_builder.html') { document.getElementById('menu-daftar-fmea')?.classList.add('active'); document.getElementById('collapseAdmin')?.classList.add('show'); }
     else if (page === 'pengaturan_institusi.html') { document.getElementById('menu-institusi')?.classList.add('active'); document.getElementById('collapseSystem')?.classList.add('show'); }

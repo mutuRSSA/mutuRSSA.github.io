@@ -176,6 +176,7 @@
                     <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
                     <button class="btn btn-secondary" id="btnSimpanDraf" onclick="simpanRisiko('draft')"><i class="fas fa-save me-1"></i> Simpan draf</button>
                     <button class="btn btn-danger fw-bold" id="btnAjukan" onclick="simpanRisiko('diajukan')"><i class="fas fa-paper-plane me-1"></i> Ajukan</button>
+                    <button class="btn btn-primary fw-bold d-none" id="btnSimpanAktif" onclick="simpanRisiko('aktif')"><i class="fas fa-save me-1"></i> Simpan perubahan</button>
                 </div>
             </div>
         </div>
@@ -208,7 +209,7 @@
     <script src="config.js?v=20261007"></script>
     <script src="risiko_skala.js?v=20261007"></script>
     <script src="auth.js?v=20261005b"></script>
-    <script src="components.js?v=20261007"></script>
+    <script src="components.js?v=20261214"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
     <script>
@@ -334,7 +335,7 @@
                     <td class="text-center small ${jt ? 'jatuh-tempo' : ''}">${st === 'aktif' ? tgl(r.review_berikutnya) + (jt ? '<div>jatuh tempo</div>' : '') : '-'}</td>
                     <td class="text-center d-print-none text-nowrap">
                         <button class="btn btn-sm btn-outline-primary" onclick="bukaDetail('${escJsAttr(r.id_risiko)}')"><i class="fas fa-folder-open"></i> Buka</button>
-                        ${['draft', 'revisi'].includes(st) ? `<button class="btn btn-sm btn-warning" onclick="bukaForm('${escJsAttr(r.id_risiko)}')" title="Ubah"><i class="fas fa-pen"></i></button>` : ''}
+                        ${['draft', 'revisi'].includes(st) || (admin && st === 'aktif') ? `<button class="btn btn-sm btn-warning" onclick="bukaForm('${escJsAttr(r.id_risiko)}')" title="${st === 'aktif' ? 'Ubah data risiko Aktif (Komite)' : 'Ubah'}"><i class="fas fa-pen"></i></button>` : ''}
                         ${st === 'draft' ? `<button class="btn btn-sm btn-outline-danger" onclick="hapusDraf('${escJsAttr(r.id_risiko)}')" title="Hapus draf"><i class="fas fa-trash"></i></button>` : ''}
                     </td></tr>`;
             }).join('');
@@ -470,12 +471,26 @@
             document.getElementById('f_kontrol').value = r ? (r.penanganan_saat_ini || '') : '';
             document.getElementById('f_dampak').value = r && r.dampak ? String(r.dampak) : '';
             document.getElementById('f_prob').value = r && r.frekuensi ? String(r.frekuensi) : '';
+            // Komite mengubah risiko Aktif: status tetap Aktif; dampak & probabilitas lewat Review berkala
+            const modeAktif = !!(r && admin && statusNorm(r.status) === 'aktif');
+            document.getElementById('f_id').dataset.modeAktif = modeAktif ? '1' : '';
+            document.getElementById('f_dampak').disabled = modeAktif;
+            document.getElementById('f_prob').disabled = modeAktif;
+            document.getElementById('btnSimpanDraf').classList.toggle('d-none', modeAktif);
+            document.getElementById('btnAjukan').classList.toggle('d-none', modeAktif);
+            document.getElementById('btnSimpanAktif').classList.toggle('d-none', !modeAktif);
+            if (modeAktif) document.getElementById('judulForm').textContent = 'Ubah Risiko Aktif (Komite)';
             const info = document.getElementById('infoRevisi');
-            if (r && statusNorm(r.status) === 'revisi' && r.catatan_verifikasi) {
+            if (modeAktif) {
+                info.innerHTML = '<i class="fas fa-user-shield me-1"></i> Anda mengubah risiko berstatus <b>Aktif</b> sebagai Komite. Status tetap Aktif dan perubahan tercatat di Log Audit. '
+                    + '<b>Dampak & probabilitas</b> tidak diubah di sini; pakai <b>Review berkala</b> di detail risiko agar riwayat penilaian dan jadwal review ikut tercatat. '
+                    + 'Rencana yang dihapus disimpan sebagai <b>Batal</b> agar riwayatnya tetap ada.';
+                info.classList.remove('d-none');
+            } else if (r && statusNorm(r.status) === 'revisi' && r.catatan_verifikasi) {
                 info.innerHTML = `<i class="fas fa-comment-dots me-1"></i> <b>Catatan Komite (${esc(r.diverifikasi_oleh || '')}):</b> ${esc(r.catatan_verifikasi)}`;
                 info.classList.remove('d-none');
             } else info.classList.add('d-none');
-            barisTindakanForm = r ? (tindakan.get(r.id_risiko) || []).map(t => ({ ...t })) : [];
+            barisTindakanForm = r ? (tindakan.get(r.id_risiko) || []).filter(t => !modeAktif || t.status !== 'batal').map(t => ({ ...t })) : [];
             if (!barisTindakanForm.length) barisTindakanForm.push({ opsi: 'kurangi', tindakan: '', pic: '', tenggat: '', status: 'rencana' });
             renderTindakanForm();
             nilaiLangsung();
@@ -539,9 +554,21 @@
                 // (database memeriksa tindakan ber-PIC & bertenggat untuk risiko Moderat ke atas)
                 status: 'draft'
             };
+            const modeAktif = status === 'aktif';
+            if (modeAktif) {
+                // Komite mengubah risiko Aktif: status, unit, dampak & probabilitas tidak ikut diubah
+                if (!admin || document.getElementById('f_id').dataset.modeAktif !== '1') return;
+                delete data.status; delete data.dampak; delete data.frekuensi; delete data.unit_kerja;
+            }
             if (!unit) { Swal.fire('Unit', 'Pilih unit pemilik risiko.', 'warning'); return; }
             if (!data.risiko_teridentifikasi) { Swal.fire('Belum Lengkap', 'Pernyataan risiko wajib diisi.', 'warning'); return; }
             const aktifTindakan = barisTindakanForm.filter(t => !t.hapus && (t.tindakan || '').trim());
+            if (modeAktif) {
+                const r0 = risiko.find(x => x.id_risiko === id) || {};
+                if (r0.tingkat_risiko && r0.tingkat_risiko !== 'Rendah' && !aktifTindakan.some(t => (t.pic || '').trim() && t.tenggat)) {
+                    Swal.fire('Belum Lengkap', `Risiko ${esc(r0.tingkat_risiko)} wajib memiliki minimal satu rencana tindakan dengan PIC dan tenggat.`, 'warning'); return;
+                }
+            }
             if (status === 'diajukan') {
                 const kurang = [];
                 if (!data.kategori_risiko) kurang.push('kategori');
@@ -567,7 +594,9 @@
                 // Tindakan: hapus yang dihapus, ubah yang ada, tambah yang baru
                 for (const t of barisTindakanForm) {
                     const isi = { opsi: t.opsi || 'kurangi', tindakan: (t.tindakan || '').trim(), pic: (t.pic || '').trim() || null, tenggat: t.tenggat || null };
-                    if (t.id && (t.hapus || !isi.tindakan)) { const { error } = await supabaseClient.from('risiko_tindakan').delete().eq('id', t.id); if (error) throw error; }
+                    if (t.id && modeAktif && (t.hapus || !isi.tindakan)) {   // risiko Aktif: rencana tidak dihapus, ditandai Batal
+                        const { error } = await supabaseClient.from('risiko_tindakan').update({ status: 'batal' }).eq('id', t.id); if (error) throw error; }
+                    else if (t.id && (t.hapus || !isi.tindakan)) { const { error } = await supabaseClient.from('risiko_tindakan').delete().eq('id', t.id); if (error) throw error; }
                     else if (t.id) { const { error } = await supabaseClient.from('risiko_tindakan').update(isi).eq('id', t.id); if (error) throw error; }
                     else if (isi.tindakan) { const { error } = await supabaseClient.from('risiko_tindakan').insert([{ ...isi, id_risiko: idRisiko }]); if (error) throw error; }
                 }
@@ -579,11 +608,17 @@
                 await muatData();
                 const baru = risiko.find(x => x.id_risiko === idRisiko);
                 Swal.fire({ title: 'Tersimpan', icon: 'success', timer: 1800, showConfirmButton: false,
-                    text: status === 'draft' ? 'Risiko disimpan sebagai draf.' : (baru && statusNorm(baru.status) === 'aktif' ? 'Risiko Rendah langsung Aktif.' : 'Risiko diajukan ke Komite Mutu.') });
+                    text: modeAktif ? 'Perubahan risiko Aktif disimpan.' : status === 'draft' ? 'Risiko disimpan sebagai draf.' : (baru && statusNorm(baru.status) === 'aktif' ? 'Risiko Rendah langsung Aktif.' : 'Risiko diajukan ke Komite Mutu.') });
             } catch (err) {
                 console.error(err);
                 Swal.fire('Gagal Menyimpan', esc(err.message || err), 'error');
             }
+        };
+
+        window.ubahDariDetail = function(id) {
+            const el = document.getElementById('modalDetail');
+            el.addEventListener('hidden.bs.modal', () => bukaForm(id), { once: true });
+            modal('modalDetail').hide();
         };
 
         window.hapusDraf = async function(id) {
@@ -608,7 +643,7 @@
             if (admin && st === 'diajukan') aksiKomite = `<div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2 py-2"><span><i class="fas fa-user-check me-1"></i> Menunggu verifikasi Komite sejak ${tgl(r.diajukan_pada)}.</span>
                 <span><button class="btn btn-sm btn-success" onclick="verifikasi('${escJsAttr(id)}', true)"><i class="fas fa-check me-1"></i> Setujui</button>
                 <button class="btn btn-sm btn-warning" onclick="verifikasi('${escJsAttr(id)}', false)"><i class="fas fa-undo me-1"></i> Minta revisi</button></span></div>`;
-            if (admin && st === 'aktif') aksiKomite = `<div class="text-end mb-2"><button class="btn btn-sm btn-outline-dark" onclick="tutupRisiko('${escJsAttr(id)}')"><i class="fas fa-archive me-1"></i> Tutup risiko</button></div>`;
+            if (admin && st === 'aktif') aksiKomite = `<div class="text-end mb-2"><button class="btn btn-sm btn-warning me-1" onclick="ubahDariDetail('${escJsAttr(id)}')"><i class="fas fa-pen me-1"></i> Ubah data risiko</button><button class="btn btn-sm btn-outline-dark" onclick="tutupRisiko('${escJsAttr(id)}')"><i class="fas fa-archive me-1"></i> Tutup risiko</button></div>`;
 
             const barisTindakan = t.length ? t.map(x => `<tr>
                     <td>${esc(RISIKO_OPSI[x.opsi] || x.opsi)}</td><td>${esc(x.tindakan)}</td><td>${esc(x.pic || '-')}</td>

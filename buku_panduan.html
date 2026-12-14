@@ -201,10 +201,19 @@
                             <div class="sub-chapter">B. Supervisi & Profil Risiko RS (Komite Mutu)</div>
                             <ol>
                                 <li><strong>Supervisi Risiko RS</strong> menampilkan antrean verifikasi, peta panas, tindakan terlambat, dan review jatuh tempo.</li>
+                                <li>Komite dapat <strong>mengubah data risiko Aktif</strong> (kategori, pernyataan risiko, penyebab, akibat, pemilik, kontrol yang ada, rencana penanganan) lewat tombol pensil di Risk Register atau <strong>Ubah data risiko</strong> di detail risiko. Status tetap Aktif dan perubahan tercatat di Log Audit. Dampak &amp; probabilitas diubah lewat <strong>Review berkala</strong>; rencana yang dihapus disimpan sebagai Batal.</li>
                                 <li><strong>Profil Risiko RS</strong> berisi maksimal <strong>20 risiko</strong> berstatus aktif dengan tingkat Tinggi/Ekstrem, dikelompokkan per kategori. Setelah SK Direktur terbit, masukkan nomor dan tanggal SK agar profil tercatat sebagai ditetapkan.</li>
                                 <li>Dari profil risiko, buka <strong>FMEA</strong> untuk mendesain ulang proses berisiko tinggi.</li>
                             </ol>
-                            <div class="sub-chapter">C. FMEA</div>
+                            <div class="sub-chapter">C. Ceklis Supervisi Risiko (Komite Mutu)</div>
+                            <ol>
+                                <li>Buka <strong>Panel Komite Mutu &rarr; Ceklis Supervisi Risiko</strong>. Isi ceklis disusun dari <strong>Risk Register unit</strong>: <em>Jenis Risiko</em> = risiko unit berstatus <strong>Aktif</strong> (dikelompokkan per kategori), <em>Langkah Mitigasi</em> = rencana penanganan risiko itu beserta PIC dan tenggatnya. Risiko draf, menunggu verifikasi, atau tanpa rencana penanganan belum masuk ceklis.</li>
+                                <li><strong>Cetak ceklis kosong</strong> untuk supervisi di lapangan: centang unit yang akan dikunjungi; tiap unit mendapat lembar sendiri berisi risiko dan rencana penanganannya saat ini.</li>
+                                <li><strong>Supervisi baru</strong>: pilih unit, lalu centang risiko yang akan disupervisi (bawaan: semua). Isi tanggal/jam, pelaksana, dan pendamping unit. Nilai tiap langkah <strong>Sesuai / Tidak Sesuai</strong>, isi catatan/temuan dan tindakan yang diambil. Isian tersimpan otomatis (status Draf). Ceklis disalin saat supervisi dibuat, sehingga perubahan Risk Register sesudahnya tidak mengubah hasil supervisi.</li>
+                                <li><strong>Selesaikan supervisi</strong> setelah semua langkah dinilai; langkah Tidak Sesuai <strong>wajib</strong> berisi temuan. Kepatuhan = langkah Sesuai &divide; jumlah langkah &times; 100%. Setelah selesai isian terkunci; bila perlu dikoreksi, pakai <strong>Buka kembali</strong> (tercatat di Log Audit).</li>
+                                <li>Tab <strong>Rekap &amp; Temuan</strong>: kepatuhan per unit dan per kategori risiko (hijau &ge; 90%, kuning 75&ndash;89%, merah &lt; 75%), unit yang belum disupervisi, rencana penanganan yang paling sering tidak sesuai, dan daftar temuan beserta tindakannya, per tahun/semester/triwulan. Bisa dicetak.</li>
+                            </ol>
+                            <div class="sub-chapter">D. FMEA</div>
                             <ol>
                                 <li>Isi langkah proses, mode kegagalan, akibat, penyebab, kontrol, lalu nilai <strong>S, O, D (1&ndash;10)</strong>. RPN = S &times; O &times; D; RPN &ge; 80 ditandai merah dan <strong>wajib punya rencana tindakan</strong>.</li>
                                 <li>Setelah tindakan berjalan, isi <strong>S, O, D sesudah</strong> untuk menilai ulang. RPN sesudah tampil hijau bila turun; <strong>Arsip Proyek FMEA</strong> menampilkan penurunan RPN tiap proyek.</li>
@@ -342,7 +351,7 @@
     <script src="config.js?v=20261007"></script>
     <script src="auth.js?v=20261005b"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="components.js?v=20261007"></script>
+    <script src="components.js?v=20261214"></script>
 
 </body>
 </html>

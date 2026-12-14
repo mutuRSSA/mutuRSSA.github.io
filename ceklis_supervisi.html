@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ceklis Supervisi Risiko - SIM PMKP</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        body { background-color: #f4f6f9; padding-top: 80px; padding-bottom: 40px; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        .card-custom { box-shadow: 0 4px 6px rgba(0,0,0,.05); border-radius: 10px; background: #fff; border: none; }
+        .stat { border-radius: 10px; padding: 14px 16px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.05); height: 100%; }
+        .stat .angka { font-size: 1.7rem; font-weight: 800; line-height: 1.1; }
+        .stat .label { font-size: .75rem; color: #6c757d; text-transform: uppercase; letter-spacing: .3px; }
+        .table-custom th { background-color: #2c3e50; color: white; vertical-align: middle; font-size: 0.8rem; }
+        .table-custom td { vertical-align: middle; font-size: 0.85rem; }
+        .nav-pills .nav-link { color: #495057; font-weight: 600; }
+        .nav-pills .nav-link.active { background-color: #b02a37; }
+        .k-hijau { background: #d1e7dd !important; color: #0f5132; }
+        .k-kuning { background: #fff3cd !important; color: #664d03; }
+        .k-merah { background: #f8d7da !important; color: #842029; }
+        .lencana-k { display: inline-block; min-width: 58px; text-align: center; border-radius: 6px; padding: 2px 6px; font-weight: 700; font-size: .8rem; }
+        /* Isi supervisi */
+        .judul-kategori { font-weight: 800; font-size: .85rem; letter-spacing: .5px; color: #b02a37; text-transform: uppercase; margin: 18px 0 8px; }
+        .grup-risiko { border-left: 4px solid #2c3e50; }
+        .grup-risiko .judul-grup { font-weight: 700; font-size: .98rem; }
+        .butir { border-top: 1px dashed #dee2e6; padding: 10px 0; }
+        .butir:first-of-type { border-top: none; }
+        .butir.tidak { background: #fff5f5; }
+        .butir.belum .teks-langkah::before { content: '\25CF '; color: #adb5bd; }
+        .teks-langkah { font-size: .92rem; }
+        .meta-langkah { font-size: .76rem; color: #6c757d; margin-top: 2px; }
+        .btn-nilai { min-width: 100px; font-weight: 600; }
+        .butir textarea { font-size: .85rem; resize: vertical; }
+        .wajib-temuan { border-color: #dc3545 !important; box-shadow: 0 0 0 .15rem rgba(220,53,69,.15); }
+        #indikatorSimpan { font-size: .8rem; }
+        .sticky-progres { position: sticky; top: 64px; z-index: 5; }
+        .heat-unit td, .heat-unit th { text-align: center; font-size: .8rem; padding: 4px 5px; vertical-align: middle; }
+        .heat-unit td:first-child, .heat-unit th:first-child { text-align: left; }
+        .heat-unit tr.belum-sup td { color: #adb5bd; }
+        .daftar-pilih { max-height: 260px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 6px; padding: 6px 10px; text-align: left; }
+
+        /* ===== Dokumen cetak (dibangun skrip, dicetak lewat window.print) ===== */
+        #dokumenCetak { display: none; }
+        @page { size: A4 portrait; margin: 12mm 12mm 14mm; }
+        @media print {
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
+            body.mode-cetak > *:not(#dokumenCetak) { display: none !important; }
+            body.mode-cetak #dokumenCetak { display: block !important; }
+            body:not(.mode-cetak) #navbar-container, body:not(.mode-cetak) #sidebar-container, body:not(.mode-cetak) .d-print-none,
+            body:not(.mode-cetak) .btn, body:not(.mode-cetak) .modal { display: none !important; }
+        }
+        #dokumenCetak { font-family: Arial, Helvetica, sans-serif; font-size: 9pt; color: #000; line-height: 1.3; }
+        #dokumenCetak .ck-lembar { break-after: page; }
+        #dokumenCetak .ck-lembar:last-child { break-after: auto; }
+        #dokumenCetak .ck-judul { text-align: center; font-weight: 700; font-size: 12pt; margin: 4px 0 8px; }
+        #dokumenCetak .ck-id { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+        #dokumenCetak .ck-id td { border: 1px solid #000; padding: 4px 6px; vertical-align: top; }
+        #dokumenCetak .ck-id .lbl { width: 17%; font-weight: 700; background: #f2f2f2; }
+        #dokumenCetak table.ck { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        #dokumenCetak table.ck th, #dokumenCetak table.ck td { border: 1px solid #000; padding: 3px 4px; vertical-align: top; }
+        #dokumenCetak table.ck thead th { background: #d9d9d9; text-align: center; vertical-align: middle; font-size: 8.5pt; }
+        #dokumenCetak table.ck thead { display: table-header-group; }
+        #dokumenCetak table.ck tbody { break-inside: avoid; page-break-inside: avoid; }
+        #dokumenCetak table.ck tbody.kat { break-after: avoid; page-break-after: avoid; }
+        #dokumenCetak table.ck tbody.kat td { background: #efefef; font-weight: 700; text-transform: uppercase; }
+        #dokumenCetak table.ck td.tengah { text-align: center; }
+        #dokumenCetak table.ck tr.isi-kosong td { height: 13mm; }
+        #dokumenCetak .ck-kecil { font-size: 7.5pt; color: #333; }
+        #dokumenCetak .ck-kotak { white-space: nowrap; line-height: 1.6; }
+        #dokumenCetak .ck-ttd { width: 100%; border-collapse: collapse; margin-top: 14px; break-inside: avoid; }
+        #dokumenCetak .ck-ttd td { width: 50%; vertical-align: top; padding: 4px 8px 4px 0; }
+        #dokumenCetak .ck-ttd .baris { margin-top: 9px; }
+        #dokumenCetak .ck-catatan { border: 1px solid #000; min-height: 22mm; padding: 4px 6px; margin-top: 8px; break-inside: avoid; }
+        #dokumenCetak .ck-ringkas { margin: 0 0 8px; font-size: 9pt; }
+        #dokumenCetak table.rk { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+        #dokumenCetak table.rk th, #dokumenCetak table.rk td { border: 1px solid #000; padding: 2px 3px; font-size: 7.5pt; vertical-align: top; }
+        #dokumenCetak table.rk th { background: #d9d9d9; }
+        #dokumenCetak h3.rk { font-size: 10pt; margin: 10px 0 4px; }
+    </style>
+</head>
+<body>
+    <div id="navbar-container"></div>
+    <div id="sidebar-container"></div>
+
+    <div class="container-fluid px-3 px-md-4" style="max-width: 1400px;" id="halaman">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+                <h4 class="fw-bold mb-1"><i class="fas fa-clipboard-list text-danger me-2"></i> Ceklis Supervisi Risiko</h4>
+                <p class="text-muted small mb-0">Komite Mutu memantau pelaksanaan rencana penanganan risiko di unit. Isi ceklis diambil dari risiko <b>Aktif</b> di Risk Register unit beserta rencana penanganannya.</p>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-outline-secondary btn-sm fw-bold" onclick="bukaCetakKosong()"><i class="fas fa-print me-1"></i> Cetak ceklis kosong</button>
+                <button class="btn btn-danger btn-sm fw-bold" onclick="supervisiBaru()"><i class="fas fa-plus me-1"></i> Supervisi baru</button>
+            </div>
+        </div>
+
+        <div id="infoMuat" class="text-center text-muted py-5"><i class="fas fa-spinner fa-spin me-2"></i> Memuat data supervisi...</div>
+
+        <!-- ================= TAMPILAN UTAMA (tab) ================= -->
+        <div id="panelUtama" class="d-none">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <ul class="nav nav-pills gap-1" role="tablist">
+                    <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tabDaftar" type="button"><i class="fas fa-list me-1"></i> Daftar Supervisi</button></li>
+                    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tabRekap" type="button" id="tombolTabRekap"><i class="fas fa-chart-bar me-1"></i> Rekap &amp; Temuan</button></li>
+                </ul>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="small fw-bold mb-0">Tahun</label>
+                    <select id="pilihTahun" class="form-select form-select-sm" style="width: 100px;" onchange="gantiTahun()"></select>
+                </div>
+            </div>
+
+            <div class="tab-content">
+                <!-- Daftar -->
+                <div class="tab-pane fade show active" id="tabDaftar">
+                    <div class="card-custom p-3">
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-5"><select id="fUnit" class="form-select form-select-sm" onchange="renderDaftar()"></select></div>
+                            <div class="col-md-3"><select id="fStatus" class="form-select form-select-sm" onchange="renderDaftar()">
+                                <option value="">Semua status</option><option value="draft">Draf</option><option value="selesai">Selesai</option></select></div>
+                            <div class="col-md-4 text-md-end small text-muted pt-1" id="jmlDaftar"></div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover table-custom mb-0">
+                                <thead><tr><th>Tanggal / Jam</th><th>Unit</th><th class="text-center">Cakupan</th><th>Pelaksana</th><th class="text-center">Kepatuhan</th><th class="text-center">Tidak sesuai</th><th class="text-center">Status</th><th class="text-center d-print-none" style="width: 170px;">Aksi</th></tr></thead>
+                                <tbody id="badanDaftar"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Rekap -->
+                <div class="tab-pane fade" id="tabRekap">
+                    <div class="card-custom p-3 mb-3">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-3"><label class="small fw-bold">Periode</label><select id="rPeriode" class="form-select form-select-sm" onchange="renderRekap()">
+                                <option value="th">Setahun</option><option value="s1">Semester I</option><option value="s2">Semester II</option>
+                                <option value="tw1">Triwulan I</option><option value="tw2">Triwulan II</option><option value="tw3">Triwulan III</option><option value="tw4">Triwulan IV</option></select></div>
+                            <div class="col-md-5"><label class="small fw-bold">Unit</label><select id="rUnit" class="form-select form-select-sm" onchange="renderRekap()"></select></div>
+                            <div class="col-md-4 text-md-end"><button class="btn btn-sm btn-outline-secondary fw-bold" onclick="cetakRekap()"><i class="fas fa-print me-1"></i> Cetak rekap</button></div>
+                        </div>
+                    </div>
+                    <div id="isiRekap"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= ISI SUPERVISI ================= -->
+        <div id="panelIsi" class="d-none"></div>
+    </div>
+
+    <!-- Modal cetak ceklis kosong -->
+    <div class="modal fade" id="modalCetak" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title fw-bold"><i class="fas fa-print me-2"></i>Cetak ceklis kosong</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-2">Satu ceklis per unit, berisi risiko <b>Aktif</b> unit itu dan rencana penanganannya menurut Risk Register saat ini.</p>
+                    <label class="small fw-bold">Unit yang akan disupervisi</label>
+                    <input type="search" class="form-control form-control-sm mb-1" placeholder="Cari unit..." oninput="saringUnitCetak(this.value)">
+                    <div class="daftar-pilih mb-2" id="cUnit"></div>
+                    <div class="d-flex gap-2 mb-3">
+                        <button class="btn btn-sm btn-link p-0" onclick="centangUnitCetak(true)">Centang yang terlihat</button>
+                        <button class="btn btn-sm btn-link p-0" onclick="centangUnitCetak(false)">Kosongkan</button>
+                    </div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="cMeta" checked><label class="form-check-label small" for="cMeta">Tampilkan PIC dan tenggat di bawah tiap langkah mitigasi</label></div>
+                </div>
+                <div class="modal-footer"><button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Batal</button> <button class="btn btn-sm btn-danger fw-bold" onclick="cetakKosong()"><i class="fas fa-print me-1"></i> Cetak</button></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="dokumenCetak"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js?v=20261007"></script>
+    <script src="risiko_skala.js?v=20261007"></script>
+    <script src="auth.js?v=20261005b"></script>
+    <script src="components.js?v=20261214"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        const sessionMutu = JSON.parse(localStorage.getItem("sessionMutu")) || {};
+        const S = {
+            unit: [],                 // nama unit resmi (master_unit)
+            katalog: new Map(),       // nama unit (huruf kecil) -> [risiko aktif {id_risiko, kategori, jenis, tingkat, langkah:[...]}]
+            sesi: [], dinilai: new Map(),
+            tahun: new Date().getFullYear(),
+            aktif: null, hasil: [], saring: 'semua',
+            cacheHasil: new Map(), inst: null
+        };
+        const PERIODE = { th: ['Setahun', 1, 12], s1: ['Semester I', 1, 6], s2: ['Semester II', 7, 12],
+                          tw1: ['Triwulan I', 1, 3], tw2: ['Triwulan II', 4, 6], tw3: ['Triwulan III', 7, 9], tw4: ['Triwulan IV', 10, 12] };
+        const URUT_TINGKAT = { Ekstrem: 1, Tinggi: 2, Moderat: 3, Rendah: 4 };
+
+        const tgl = s => s ? new Date(s + (String(s).length === 10 ? 'T00:00:00' : '')).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
+        const tglPanjang = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+        const jam = j => j ? String(j).slice(0, 5) : '';
+        const hariIni = () => risikoHariIni();
+        const jamKini = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+        const kelasK = p => p == null ? '' : p >= 90 ? 'k-hijau' : p >= 75 ? 'k-kuning' : 'k-merah';
+        const persen = (a, b) => b ? Math.round(a * 1000 / b) / 10 : null;
+        const fmtP = p => p == null ? '-' : `${String(p).replace('.', ',')}%`;
+        const lencanaK = p => p == null ? '<span class="text-muted small">-</span>' : `<span class="lencana-k ${kelasK(p)}">${fmtP(p)}</span>`;
+        const pesanError = e => esc((e && (e.message || e.details)) || e || 'Terjadi kesalahan');
+        const katLabel = k => (k && String(k).trim()) || 'Lainnya (belum dikategorikan)';
+        const katHuruf = k => { const m = String(k || '').match(/^([A-Z])\./); return m ? m[1] : '?'; };
+        const katalogUnit = u => S.katalog.get(String(u || '').trim().toLowerCase()) || [];
+        const jmlLangkah = rs => rs.reduce((n, r) => n + r.langkah.length, 0);
+        const metaLangkah = b => {
+            const telat = b.tenggat && b.tenggat < hariIni() && b.status_rencana !== 'selesai';
+            return [RISIKO_OPSI[b.opsi] || '', b.pic ? 'PIC: ' + esc(b.pic) : '', b.tenggat ? `Tenggat: <span class="${telat ? 'text-danger fw-bold' : ''}">${tgl(b.tenggat)}${telat ? ' (lewat)' : ''}</span>` : '',
+                    b.status_rencana ? 'Rencana: ' + esc(RISIKO_STATUS_TINDAKAN[b.status_rencana] || b.status_rencana) : ''].filter(Boolean).join(' · ');
+        };
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (!supabaseClient) return;
+            if (window.gerbangSiap) { try { await window.gerbangSiap; } catch (e) {} }
+            try {
+                await Promise.all([muatDasar(), muatSesi()]);
+                document.getElementById('infoMuat').classList.add('d-none');
+                const id = new URLSearchParams(location.search).get('sesi');
+                if (id) await bukaSesi(id); else tampilUtama();
+            } catch (err) {
+                console.error(err);
+                document.getElementById('infoMuat').innerHTML = `<div class="alert alert-danger">Gagal memuat: ${pesanError(err)}<br><small>Pastikan migrasi <code>20261214090000_ceklis_supervisi_risiko.sql</code> sudah dijalankan.</small></div>`;
+            }
+            document.getElementById('tombolTabRekap').addEventListener('shown.bs.tab', renderRekap);
+        });
+
+        // =================================================================
+        // MUAT DATA
+        // =================================================================
+        async function muatDasar() {
+            const [ru, rr, rt, rth] = await Promise.all([
+                supabaseClient.from('master_unit').select('nama_unit').order('nama_unit'),
+                ambilSemua(() => supabaseClient.from('data_risiko').select('id_risiko, unit_kerja, kategori_risiko, risiko_teridentifikasi, tingkat_risiko, status').eq('status', 'aktif').order('id_risiko')),
+                ambilSemua(() => supabaseClient.from('risiko_tindakan').select('id, id_risiko, opsi, tindakan, pic, tenggat, status, dibuat_pada').neq('status', 'batal').order('dibuat_pada').order('id')),
+                ambilSemua(() => supabaseClient.from('supervisi_sesi').select('id, tanggal').order('id'))
+            ]);
+            for (const r of [ru, rr, rt, rth]) if (r.error) throw r.error;
+            S.unit = (ru.data || []).map(u => u.nama_unit).filter(Boolean);
+            // Katalog: risiko Aktif per unit + rencana penanganan (urutan sama dengan buat_sesi_supervisi)
+            const tind = new Map();
+            (rt.data || []).forEach(t => { if (!(t.tindakan || '').trim()) return; if (!tind.has(t.id_risiko)) tind.set(t.id_risiko, []); tind.get(t.id_risiko).push(t); });
+            S.katalog = new Map();
+            (rr.data || []).filter(r => (r.risiko_teridentifikasi || '').trim() && tind.has(r.id_risiko)).forEach(r => {
+                const k = String(r.unit_kerja || '').trim().toLowerCase();
+                if (!S.katalog.has(k)) S.katalog.set(k, []);
+                S.katalog.get(k).push({ id_risiko: r.id_risiko, kategori: (r.kategori_risiko || '').trim() || null, jenis: r.risiko_teridentifikasi.trim(), tingkat: r.tingkat_risiko,
+                    langkah: tind.get(r.id_risiko).map(t => ({ id: t.id, opsi: t.opsi, langkah: t.tindakan.trim(), pic: (t.pic || '').trim() || null, tenggat: t.tenggat, status_rencana: t.status })) });
+            });
+            S.katalog.forEach(rs => rs.sort((a, b) => (a.kategori || 'L').localeCompare(b.kategori || 'L') || (URUT_TINGKAT[a.tingkat] || 5) - (URUT_TINGKAT[b.tingkat] || 5) || a.id_risiko.localeCompare(b.id_risiko)));
+
+            const tahunAda = new Set([S.tahun]);
+            (rth.data || []).forEach(s => tahunAda.add(Number(String(s.tanggal).slice(0, 4))));
+            document.getElementById('pilihTahun').innerHTML = [...tahunAda].sort((a, b) => b - a).map(t => `<option value="${t}" ${t === S.tahun ? 'selected' : ''}>${t}</option>`).join('');
+            const opsiUnit = semua => `<option value="">${semua}</option>` + S.unit.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join('');
+            document.getElementById('fUnit').innerHTML = opsiUnit('Semua unit');
+            document.getElementById('rUnit').innerHTML = opsiUnit('Semua unit');
+        }
+
+        async function muatSesi() {
+            const th = S.tahun;
+            const r = await ambilSemua(() => supabaseClient.from('supervisi_sesi').select('*')
+                .gte('tanggal', `${th}-01-01`).lte('tanggal', `${th}-12-31`).order('tanggal', { ascending: false }).order('id'));
+            if (r.error) throw r.error;
+            S.sesi = r.data || [];
+            S.dinilai = new Map();
+            const draf = S.sesi.filter(s => s.status === 'draft').map(s => s.id);
+            (await hasilUntuk(draf, 'id, id_sesi, status')).forEach(h => { if (h.status) S.dinilai.set(h.id_sesi, (S.dinilai.get(h.id_sesi) || 0) + 1); });
+        }
+
+        // Ambil hasil untuk banyak sesi (dipecah agar URL tidak terlalu panjang)
+        async function hasilUntuk(ids, kolom) {
+            const out = [];
+            for (let i = 0; i < ids.length; i += 60) {
+                const bagian = ids.slice(i, i + 60);
+                out.push(...await ambilSemuaBaris(() => supabaseClient.from('supervisi_hasil').select(kolom).in('id_sesi', bagian).order('id')));
+            }
+            return out;
+        }
+
+        window.gantiTahun = async function() {
+            S.tahun = Number(document.getElementById('pilihTahun').value);
+            document.getElementById('badanDaftar').innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin"></i></td></tr>';
+            try { await muatSesi(); } catch (e) { Swal.fire('Gagal memuat', pesanError(e), 'error'); }
+            renderDaftar(); renderRekap();
+        };
+
+        function tampilUtama() {
+            document.getElementById('panelIsi').classList.add('d-none');
+            document.getElementById('panelUtama').classList.remove('d-none');
+            history.replaceState(null, '', location.pathname);
+            S.aktif = null;
+            renderDaftar();
+            if (document.getElementById('tabRekap').classList.contains('active')) renderRekap();
+        }
+
+        // =================================================================
+        // DAFTAR SUPERVISI
+        // =================================================================
+        window.renderDaftar = function() {
+            const fu = document.getElementById('fUnit').value, fs = document.getElementById('fStatus').value;
+            const data = S.sesi.filter(s => (!fu || s.unit_kerja === fu) && (!fs || s.status === fs));
+            document.getElementById('jmlDaftar').textContent = `${data.length} supervisi`;
+            document.getElementById('badanDaftar').innerHTML = data.length ? data.map(s => {
+                const draf = s.status === 'draft';
+                const progres = draf ? `<div class="small text-muted">${S.dinilai.get(s.id) || 0}/${s.jml_butir} dinilai</div>` : lencanaK(s.kepatuhan);
+                return `<tr>
+                    <td class="text-nowrap">${tgl(s.tanggal)}<div class="small text-muted">${jam(s.jam) || ''}</div></td>
+                    <td class="fw-semibold">${esc(s.unit_kerja)}</td>
+                    <td class="text-center small">${s.jml_risiko} risiko<br>${s.jml_butir} langkah</td>
+                    <td>${esc(s.pelaksana)}${s.pendamping ? `<div class="small text-muted">Pendamping: ${esc(s.pendamping)}</div>` : ''}</td>
+                    <td class="text-center">${progres}</td>
+                    <td class="text-center">${draf ? '-' : (s.jml_tidak_sesuai ? `<span class="text-danger fw-bold">${s.jml_tidak_sesuai}</span>` : '0')}</td>
+                    <td class="text-center">${draf ? '<span class="badge bg-warning text-dark">Draf</span>' : '<span class="badge bg-success">Selesai</span>'}</td>
+                    <td class="text-center text-nowrap">
+                        <button class="btn btn-sm ${draf ? 'btn-danger' : 'btn-outline-primary'}" onclick="bukaSesi('${escJsAttr(s.id)}')">${draf ? '<i class="fas fa-pen me-1"></i>Lanjutkan' : '<i class="fas fa-eye me-1"></i>Lihat'}</button>
+                        <button class="btn btn-sm btn-outline-secondary" title="Cetak" onclick="cetakSesi('${escJsAttr(s.id)}')"><i class="fas fa-print"></i></button>
+                        ${draf ? `<button class="btn btn-sm btn-outline-danger" title="Hapus draf" onclick="hapusSesi('${escJsAttr(s.id)}')"><i class="fas fa-trash"></i></button>` : ''}
+                    </td></tr>`;
+            }).join('') : `<tr><td colspan="8" class="text-center text-muted py-4">Belum ada supervisi pada ${S.tahun}${fu || fs ? ' dengan saringan ini' : ''}. Klik <b>Supervisi baru</b> untuk memulai.</td></tr>`;
+        };
+
+        // Daftar risiko unit (centang) di dialog Supervisi baru
+        function htmlPilihRisiko(unit) {
+            const rs = katalogUnit(unit);
+            if (!unit) return '<div class="small text-muted">Pilih unit untuk melihat risiko yang akan disupervisi.</div>';
+            if (!rs.length) return `<div class="alert alert-warning small py-2 mb-0">Unit ini belum punya risiko <b>Aktif</b> dengan rencana penanganan di Risk Register. Risiko draf atau yang menunggu verifikasi Komite belum masuk ceklis.</div>`;
+            let kat = null;
+            return `<div class="d-flex justify-content-between small mb-1"><span><b>${rs.length}</b> risiko aktif · <b>${jmlLangkah(rs)}</b> langkah mitigasi</span>
+                    <span><a href="#" onclick="document.querySelectorAll('.sb-r').forEach(x=>x.checked=true);return false;">semua</a> · <a href="#" onclick="document.querySelectorAll('.sb-r').forEach(x=>x.checked=false);return false;">kosongkan</a></span></div>
+                <div class="daftar-pilih">${rs.map(r => {
+                    const judul = r.kategori !== kat ? `<div class="fw-bold small text-danger mt-1">${esc(katLabel(r.kategori))}</div>` : '';
+                    kat = r.kategori;
+                    return `${judul}<div class="form-check small"><input class="form-check-input sb-r" type="checkbox" value="${esc(r.id_risiko)}" id="sbr_${esc(r.id_risiko)}" checked>
+                        <label class="form-check-label" for="sbr_${esc(r.id_risiko)}">${esc(r.jenis)} ${risikoBadge(r.tingkat)} <span class="text-muted">(${r.langkah.length} langkah)</span></label></div>`;
+                }).join('')}</div>`;
+        }
+
+        window.supervisiBaru = async function(unitAwal) {
+            if (!S.unit.length) return Swal.fire('Belum ada unit', 'Daftarkan unit kerja di Pengaturan Unit.', 'info');
+            const siap = S.unit.filter(u => katalogUnit(u).length), belum = S.unit.filter(u => !katalogUnit(u).length);
+            if (!siap.length) return Swal.fire('Belum ada risiko yang bisa disupervisi', 'Belum ada unit dengan risiko Aktif yang memiliki rencana penanganan di Risk Register.', 'info');
+            const { value: v } = await Swal.fire({
+                title: 'Supervisi baru', width: 680, showCancelButton: true, confirmButtonText: 'Mulai supervisi', cancelButtonText: 'Batal', confirmButtonColor: '#b02a37',
+                html: `<div class="text-start small">
+                    <label class="fw-bold">Unit yang disupervisi</label>
+                    <select id="sb_unit" class="form-select form-select-sm mb-2"><option value="">— pilih unit —</option>
+                        ${siap.map(u => { const rs = katalogUnit(u); return `<option value="${esc(u)}" ${u === unitAwal ? 'selected' : ''}>${esc(u)} (${rs.length} risiko, ${jmlLangkah(rs)} langkah)</option>`; }).join('')}
+                        ${belum.length ? `<optgroup label="Belum ada risiko aktif berencana">${belum.map(u => `<option disabled>${esc(u)}</option>`).join('')}</optgroup>` : ''}
+                    </select>
+                    <div id="sb_risiko" class="mb-2">${htmlPilihRisiko(unitAwal)}</div>
+                    <div class="row g-2 mb-2"><div class="col-7"><label class="fw-bold">Tanggal</label><input type="date" id="sb_tgl" class="form-control form-control-sm" value="${hariIni()}"></div>
+                        <div class="col-5"><label class="fw-bold">Jam</label><input type="time" id="sb_jam" class="form-control form-control-sm" value="${jamKini()}"></div></div>
+                    <label class="fw-bold">Pelaksana supervisi</label><input id="sb_pelaksana" class="form-control form-control-sm mb-2" value="${esc(sessionMutu.nama_lengkap || '')}">
+                    <label class="fw-bold">Pendamping dari unit <span class="fw-normal text-muted">(opsional)</span></label><input id="sb_pendamping" class="form-control form-control-sm" placeholder="mis. Kepala Ruang">
+                </div>`,
+                didOpen: () => { document.getElementById('sb_unit').addEventListener('change', e => { document.getElementById('sb_risiko').innerHTML = htmlPilihRisiko(e.target.value); }); },
+                preConfirm: () => {
+                    const g = id => document.getElementById(id).value.trim();
+                    if (!g('sb_unit')) { Swal.showValidationMessage('Pilih unit'); return false; }
+                    const semua = [...document.querySelectorAll('.sb-r')], pilih = semua.filter(x => x.checked).map(x => x.value);
+                    if (!pilih.length) { Swal.showValidationMessage('Centang minimal satu risiko'); return false; }
+                    if (!g('sb_tgl')) { Swal.showValidationMessage('Isi tanggal'); return false; }
+                    if (!g('sb_pelaksana')) { Swal.showValidationMessage('Isi nama pelaksana'); return false; }
+                    return { unit: g('sb_unit'), risiko: pilih.length === semua.length ? null : pilih, tanggal: g('sb_tgl'), jam: g('sb_jam') || null, pelaksana: g('sb_pelaksana'), pendamping: g('sb_pendamping') || null };
+                }
+            });
+            if (!v) return;
+            const lama = S.sesi.find(s => s.status === 'draft' && s.unit_kerja === v.unit);
+            if (lama) {
+                const k = await Swal.fire({ icon: 'question', title: 'Masih ada draf',
+                    html: `Supervisi di <b>${esc(lama.unit_kerja)}</b> tanggal ${tgl(lama.tanggal)} belum selesai.`,
+                    showDenyButton: true, showCancelButton: true, confirmButtonText: 'Lanjutkan draf itu', denyButtonText: 'Buat baru', cancelButtonText: 'Batal' });
+                if (k.isConfirmed) return bukaSesi(lama.id);
+                if (!k.isDenied) return;
+            }
+            Swal.fire({ title: 'Menyusun ceklis dari Risk Register...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            const { data: id, error } = await supabaseClient.rpc('buat_sesi_supervisi', {
+                p_unit: v.unit, p_tanggal: v.tanggal, p_jam: v.jam, p_pelaksana: v.pelaksana, p_pendamping: v.pendamping, p_id_risiko: v.risiko });
+            if (error) return Swal.fire('Gagal', pesanError(error), 'error');
+            Swal.close();
+            await bukaSesi(id);
+        };
+
+        window.hapusSesi = async function(id) {
+            const s = S.sesi.find(x => x.id === id);
+            const k = await Swal.fire({ icon: 'warning', title: 'Hapus draf supervisi?', html: s ? `<b>${esc(s.unit_kerja)}</b>, ${tgl(s.tanggal)}.<br>Penilaian yang sudah diisi ikut terhapus.` : '',
+                showCancelButton: true, confirmButtonText: 'Hapus', cancelButtonText: 'Batal', confirmButtonColor: '#dc3545' });
+            if (!k.isConfirmed) return;
+            const { error } = await supabaseClient.from('supervisi_sesi').delete().eq('id', id);
+            if (error) return Swal.fire('Gagal', pesanError(error), 'error');
+            S.sesi = S.sesi.filter(x => x.id !== id);
+            if (S.aktif && S.aktif.id === id) tampilUtama(); else renderDaftar();
+        };
+
+        // =================================================================
+        // ISI SUPERVISI
+        // =================================================================
+        window.bukaSesi = async function(id) {
+            const [rs, rh] = await Promise.all([
+                supabaseClient.from('supervisi_sesi').select('*').eq('id', id).maybeSingle(),
+                ambilSemua(() => supabaseClient.from('supervisi_hasil').select('*').eq('id_sesi', id).order('urut').order('id'))
+            ]);
+            if (rs.error || rh.error) { Swal.fire('Gagal membuka', pesanError(rs.error || rh.error), 'error'); return tampilUtama(); }
+            if (!rs.data) { Swal.fire('Tidak ditemukan', 'Supervisi ini tidak ada atau sudah dihapus.', 'warning'); return tampilUtama(); }
+            S.aktif = rs.data; S.hasil = rh.data || []; S.saring = 'semua';
+            const i = S.sesi.findIndex(x => x.id === id);
+            if (i >= 0) S.sesi[i] = rs.data; else if (String(rs.data.tanggal).startsWith(String(S.tahun))) S.sesi.unshift(rs.data);
+            history.replaceState(null, '', `${location.pathname}?sesi=${encodeURIComponent(id)}`);
+            document.getElementById('panelUtama').classList.add('d-none');
+            document.getElementById('panelIsi').classList.remove('d-none');
+            renderIsi();
+            window.scrollTo(0, 0);
+        };
+
+        const terkunci = () => !S.aktif || S.aktif.status === 'selesai';
+
+        // Kelompokkan baris (hasil supervisi atau katalog) menjadi kategori -> risiko -> langkah
+        function kelompokkan(baris) {
+            const kat = [];
+            baris.forEach(b => {
+                let k = kat[kat.length - 1];
+                if (!k || k.kategori !== (b.kategori_risiko || null)) { k = { kategori: b.kategori_risiko || null, risiko: [] }; kat.push(k); }
+                let r = k.risiko[k.risiko.length - 1];
+                if (!r || r.id_risiko !== b.id_risiko) { r = { id_risiko: b.id_risiko, jenis: b.jenis_risiko, tingkat: b.tingkat_risiko, butir: [] }; k.risiko.push(r); }
+                r.butir.push(b);
+            });
+            return kat;
+        }
+        // Katalog unit (Risk Register saat ini) dalam bentuk baris yang sama dengan supervisi_hasil
+        const barisKatalog = unit => katalogUnit(unit).flatMap(r => r.langkah.map(b => ({ ...b, id_risiko: r.id_risiko, kategori_risiko: r.kategori, jenis_risiko: r.jenis, tingkat_risiko: r.tingkat })));
+
+        function renderIsi() {
+            const s = S.aktif, kunci = terkunci();
+            const fld = (id, label, nilai, tipe, lebar) => `<div class="${lebar}"><label class="small fw-bold">${label}</label>
+                <input type="${tipe}" id="${id}" class="form-control form-control-sm" value="${esc(nilai || '')}" ${kunci ? 'disabled' : ''} onchange="simpanIdentitas()"></div>`;
+            let no = 0;
+            document.getElementById('panelIsi').innerHTML = `
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <button class="btn btn-sm btn-outline-secondary" onclick="kembaliKeDaftar()"><i class="fas fa-arrow-left me-1"></i> Daftar supervisi</button>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button class="btn btn-sm btn-outline-secondary" onclick="cetakSesi('${escJsAttr(s.id)}')"><i class="fas fa-print me-1"></i> Cetak${kunci ? ' hasil' : ''}</button>
+                        ${kunci ? `<button class="btn btn-sm btn-outline-warning" onclick="bukaKembali()"><i class="fas fa-unlock me-1"></i> Buka kembali</button>`
+                                : `<button class="btn btn-sm btn-outline-danger" onclick="hapusSesi('${escJsAttr(s.id)}')"><i class="fas fa-trash me-1"></i> Hapus draf</button>`}
+                    </div>
+                </div>
+                <div class="card-custom p-3 mb-3">
+                    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+                        <div><h5 class="fw-bold mb-0">Supervisi Risiko ${esc(s.unit_kerja)}</h5><div class="text-muted small">${s.jml_risiko} risiko aktif · ${s.jml_butir} langkah mitigasi dari Risk Register (disalin ${tgl(String(s.dibuat_pada).slice(0, 10))})</div></div>
+                        <div class="text-end">${kunci ? `<span class="badge bg-success">Selesai ${s.selesai_pada ? tgl(s.selesai_pada.slice(0, 10)) : ''}</span>` : '<span class="badge bg-warning text-dark">Draf – tersimpan otomatis</span>'}</div>
+                    </div>
+                    <div class="row g-2">
+                        ${fld('i_tgl', 'Tanggal', s.tanggal, 'date', 'col-6 col-md-2')}${fld('i_jam', 'Jam', jam(s.jam), 'time', 'col-6 col-md-2')}
+                        ${fld('i_pelaksana', 'Pelaksana supervisi', s.pelaksana, 'text', 'col-md-4')}${fld('i_pendamping', 'Pendamping dari unit', s.pendamping, 'text', 'col-md-4')}
+                        <div class="col-12"><label class="small fw-bold">Catatan umum / rekomendasi</label>
+                            <textarea id="i_catatan" rows="2" class="form-control form-control-sm" ${kunci ? 'disabled' : ''} onchange="simpanIdentitas()">${esc(s.catatan || '')}</textarea></div>
+                    </div>
+                </div>
+                <div class="card-custom p-2 px-3 mb-3 sticky-progres" id="kartuProgres"></div>
+                <div id="daftarGrup">${kelompokkan(S.hasil).map(k => `
+                    <div class="judul-kategori" data-kat>${esc(katLabel(k.kategori))}</div>
+                    ${k.risiko.map(r => { no++; return `
+                    <div class="card-custom p-3 mb-3 grup-risiko" data-grup="${no}">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div class="judul-grup">${no}. ${esc(r.jenis)} ${risikoBadge(r.tingkat)} <span class="small text-muted fw-normal">${esc(r.id_risiko)}</span></div>
+                            <div class="small text-muted text-nowrap" id="rgk_${no}"></div>
+                        </div>
+                        ${r.butir.map(h => barisButir(h, kunci)).join('')}
+                    </div>`; }).join('')}`).join('')}
+                </div>
+                ${kunci ? '' : `<div class="card-custom p-3 text-center mb-4">
+                    <button class="btn btn-success fw-bold px-4" onclick="selesaikan()"><i class="fas fa-check-circle me-1"></i> Selesaikan supervisi</button>
+                    <div class="small text-muted mt-2">Semua langkah wajib dinilai; langkah Tidak Sesuai wajib diisi catatan/temuan. Setelah selesai, isian terkunci.</div></div>`}`;
+            S.hasil.forEach(perbaruiBaris);
+            perbaruiProgres();
+        }
+
+        function barisButir(h, kunci) {
+            const id = escJsAttr(h.id);
+            return `<div class="butir" id="b_${esc(h.id)}" data-id="${esc(h.id)}">
+                <div class="row g-2 align-items-start">
+                    <div class="col-lg-5"><div class="teks-langkah">${esc(h.langkah)}</div><div class="meta-langkah">${metaLangkah(h)}</div></div>
+                    <div class="col-lg-2 col-md-12">
+                        <div class="btn-group btn-group-sm w-100" role="group">
+                            <button type="button" class="btn btn-nilai" data-nilai="sesuai" ${kunci ? 'disabled' : ''} onclick="nilai('${id}','sesuai')"><i class="fas fa-check me-1"></i>Sesuai</button>
+                            <button type="button" class="btn btn-nilai" data-nilai="tidak_sesuai" ${kunci ? 'disabled' : ''} onclick="nilai('${id}','tidak_sesuai')"><i class="fas fa-times me-1"></i>Tidak</button>
+                        </div>
+                    </div>
+                    <div class="col-lg-5">
+                        <div class="row g-1">
+                            <div class="col-md-6"><textarea rows="2" class="form-control form-control-sm" data-kolom="temuan" placeholder="Catatan / temuan" ${kunci ? 'disabled' : ''}
+                                oninput="ketik('${id}','temuan',this.value)" onblur="kirimSegera('${id}')">${esc(h.temuan || '')}</textarea></div>
+                            <div class="col-md-6"><textarea rows="2" class="form-control form-control-sm" data-kolom="tindakan_diambil" placeholder="Tindakan yang diambil" ${kunci ? 'disabled' : ''}
+                                oninput="ketik('${id}','tindakan_diambil',this.value)" onblur="kirimSegera('${id}')">${esc(h.tindakan_diambil || '')}</textarea></div>
+                        </div>
+                    </div>
+                </div></div>`;
+        }
+
+        function perbaruiBaris(h) {
+            const el = document.getElementById('b_' + h.id);
+            if (!el) return;
+            el.classList.toggle('tidak', h.status === 'tidak_sesuai');
+            el.classList.toggle('belum', !h.status);
+            el.querySelectorAll('[data-nilai]').forEach(b => {
+                const aktif = b.dataset.nilai === h.status;
+                b.className = 'btn btn-nilai ' + (b.dataset.nilai === 'sesuai' ? (aktif ? 'btn-success' : 'btn-outline-success') : (aktif ? 'btn-danger' : 'btn-outline-danger'));
+            });
+            const t = el.querySelector('[data-kolom="temuan"]');
+            t.classList.toggle('wajib-temuan', h.status === 'tidak_sesuai' && !(h.temuan || '').trim());
+            t.placeholder = h.status === 'tidak_sesuai' ? 'Catatan / temuan (wajib)' : 'Catatan / temuan';
+            const tampak = S.saring === 'semua' || (S.saring === 'belum' && !h.status) || (S.saring === 'tidak' && h.status === 'tidak_sesuai');
+            el.classList.toggle('d-none', !tampak);
+        }
+
+        function perbaruiProgres() {
+            const n = S.hasil.length, sesuai = S.hasil.filter(h => h.status === 'sesuai').length, tidak = S.hasil.filter(h => h.status === 'tidak_sesuai').length;
+            const dinilai = sesuai + tidak, p = persen(sesuai, dinilai);
+            const tombol = (k, label) => `<button class="btn btn-sm ${S.saring === k ? 'btn-dark' : 'btn-outline-dark'}" onclick="saringButir('${k}')">${label}</button>`;
+            document.getElementById('kartuProgres').innerHTML = `
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <div class="flex-grow-1" style="min-width: 200px;">
+                        <div class="d-flex justify-content-between small"><span><b>${dinilai}</b>/${n} dinilai</span><span class="text-success">Sesuai ${sesuai}</span><span class="text-danger">Tidak sesuai ${tidak}</span></div>
+                        <div class="progress" style="height: 8px;"><div class="progress-bar bg-success" style="width:${n ? sesuai * 100 / n : 0}%"></div><div class="progress-bar bg-danger" style="width:${n ? tidak * 100 / n : 0}%"></div></div>
+                    </div>
+                    <div class="text-center"><div class="small text-muted">Kepatuhan${terkunci() ? '' : ' sementara'}</div>${lencanaK(p)}</div>
+                    <div class="btn-group">${tombol('semua', 'Semua')}${tombol('belum', `Belum (${n - dinilai})`)}${tombol('tidak', `Tidak sesuai (${tidak})`)}</div>
+                    <span id="indikatorSimpan" class="text-muted"></span>
+                </div>`;
+            document.querySelectorAll('.grup-risiko').forEach(g => {
+                const ids = [...g.querySelectorAll('.butir')].map(b => b.dataset.id);
+                const hs = S.hasil.filter(h => ids.includes(h.id));
+                const d = hs.filter(h => h.status).length, t = hs.filter(h => h.status === 'tidak_sesuai').length;
+                const el = document.getElementById('rgk_' + g.dataset.grup);
+                if (el) el.innerHTML = `${d}/${hs.length} dinilai${t ? ` · <span class="text-danger fw-bold">${t} tidak sesuai</span>` : ''}`;
+                g.classList.toggle('d-none', S.saring !== 'semua' && !g.querySelector('.butir:not(.d-none)'));
+            });
+            // Sembunyikan judul kategori yang semua risikonya tersaring
+            document.querySelectorAll('[data-kat]').forEach(j => {
+                let x = j.nextElementSibling, ada = false;
+                while (x && !x.hasAttribute('data-kat')) { if (!x.classList.contains('d-none')) ada = true; x = x.nextElementSibling; }
+                j.classList.toggle('d-none', !ada);
+            });
+            tampilIndikator();
+        }
+
+        window.saringButir = k => { S.saring = k; S.hasil.forEach(perbaruiBaris); perbaruiProgres(); };
+
+        // --- Simpan otomatis: berurutan per butir, ketikan ditunda 700 ms ---
+        const rantai = new Map(), tunda = new Map();
+        let antre = 0, gagalSimpan = false;
+        function tampilIndikator() {
+            const el = document.getElementById('indikatorSimpan');
+            if (!el || terkunci()) return;
+            el.innerHTML = gagalSimpan ? '<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>Gagal menyimpan – periksa koneksi</span>'
+                : antre ? '<i class="fas fa-spinner fa-spin me-1"></i>Menyimpan...' : '<span class="text-success"><i class="fas fa-check me-1"></i>Tersimpan</span>';
+        }
+        function kirim(id, patch) {
+            antre++; tampilIndikator();
+            const p = (rantai.get(id) || Promise.resolve()).then(async () => {
+                const { error } = await supabaseClient.from('supervisi_hasil').update(patch).eq('id', id);
+                if (error) { gagalSimpan = true; console.error(error); Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: 'Gagal menyimpan', text: error.message, timer: 4000, showConfirmButton: false }); }
+                else gagalSimpan = false;
+            }).finally(() => { antre--; tampilIndikator(); });
+            rantai.set(id, p);
+            return p;
+        }
+        window.nilai = function(id, status) {
+            if (terkunci()) return;
+            const h = S.hasil.find(x => x.id === id); if (!h) return;
+            h.status = h.status === status ? null : status;   // klik lagi = batalkan pilihan
+            perbaruiBaris(h); perbaruiProgres();
+            kirim(id, { status: h.status });
+            if (h.status === 'tidak_sesuai' && !(h.temuan || '').trim()) document.querySelector(`#b_${CSS.escape(id)} [data-kolom="temuan"]`)?.focus();
+        };
+        window.ketik = function(id, kolom, nilaiTeks) {
+            const h = S.hasil.find(x => x.id === id); if (!h) return;
+            h[kolom] = nilaiTeks;
+            if (kolom === 'temuan') perbaruiBaris(h);
+            const t = tunda.get(id) || { patch: {} };
+            clearTimeout(t.timer);
+            t.patch[kolom] = nilaiTeks;
+            t.timer = setTimeout(() => kirimSegera(id), 700);
+            tunda.set(id, t);
+        };
+        window.kirimSegera = function(id) {
+            const t = tunda.get(id); if (!t) return rantai.get(id) || Promise.resolve();
+            clearTimeout(t.timer); tunda.delete(id);
+            return kirim(id, t.patch);
+        };
+        async function tuntaskanSimpan() {
+            [...tunda.keys()].forEach(kirimSegera);
+            await Promise.all([...rantai.values()]);
+        }
+        window.addEventListener('beforeunload', e => { if (tunda.size || antre) { [...tunda.keys()].forEach(kirimSegera); e.preventDefault(); e.returnValue = ''; } });
+
+        window.simpanIdentitas = async function() {
+            if (terkunci()) return;
+            const g = id => document.getElementById(id).value.trim();
+            if (!g('i_pelaksana')) return Swal.fire('Pelaksana wajib diisi', '', 'warning');
+            if (!g('i_tgl')) return Swal.fire('Tanggal wajib diisi', '', 'warning');
+            const patch = { tanggal: g('i_tgl'), jam: g('i_jam') || null, pelaksana: g('i_pelaksana'), pendamping: g('i_pendamping') || null, catatan: g('i_catatan') || null };
+            antre++; tampilIndikator();
+            const { data, error } = await supabaseClient.from('supervisi_sesi').update(patch).eq('id', S.aktif.id).select().maybeSingle();
+            antre--;
+            if (error) { gagalSimpan = true; tampilIndikator(); return Swal.fire('Gagal menyimpan', pesanError(error), 'error'); }
+            gagalSimpan = false; tampilIndikator();
+            if (data) { S.aktif = data; const i = S.sesi.findIndex(x => x.id === data.id); if (i >= 0) S.sesi[i] = data; }
+        };
+
+        window.selesaikan = async function() {
+            await tuntaskanSimpan();
+            if (gagalSimpan) return Swal.fire('Masih ada yang gagal tersimpan', 'Periksa koneksi, lalu ubah lagi isian terakhir sebelum menyelesaikan.', 'error');
+            const belum = S.hasil.filter(h => !h.status), tanpa = S.hasil.filter(h => h.status === 'tidak_sesuai' && !(h.temuan || '').trim());
+            if (belum.length || tanpa.length) {
+                saringButir(belum.length ? 'belum' : 'tidak');
+                document.getElementById('b_' + (belum[0] || tanpa[0]).id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return Swal.fire('Belum lengkap', [belum.length ? `${belum.length} langkah belum dinilai.` : '', tanpa.length ? `${tanpa.length} langkah Tidak Sesuai belum diisi catatan/temuan.` : ''].filter(Boolean).join('<br>'), 'warning');
+            }
+            await simpanIdentitas();
+            const sesuai = S.hasil.filter(h => h.status === 'sesuai').length, n = S.hasil.length;
+            const k = await Swal.fire({ icon: 'question', title: 'Selesaikan supervisi?',
+                html: `Kepatuhan <b>${fmtP(persen(sesuai, n))}</b> (${sesuai} dari ${n} langkah sesuai).<br>Isian akan dikunci dan hasilnya dapat dibaca unit <b>${esc(S.aktif.unit_kerja)}</b>.`,
+                showCancelButton: true, confirmButtonText: 'Selesaikan', cancelButtonText: 'Periksa lagi', confirmButtonColor: '#198754' });
+            if (!k.isConfirmed) return;
+            const { error } = await supabaseClient.from('supervisi_sesi').update({ status: 'selesai' }).eq('id', S.aktif.id);
+            if (error) return Swal.fire('Gagal', pesanError(error), 'error');
+            S.cacheHasil.delete(S.aktif.id);
+            await bukaSesi(S.aktif.id);
+            const c = await Swal.fire({ icon: 'success', title: 'Supervisi selesai', showCancelButton: true, confirmButtonText: '<i class="fas fa-print me-1"></i> Cetak hasil', cancelButtonText: 'Tutup' });
+            if (c.isConfirmed) cetakSesi(S.aktif.id);
+        };
+
+        window.bukaKembali = async function() {
+            const k = await Swal.fire({ icon: 'warning', title: 'Buka kembali supervisi?', text: 'Status kembali menjadi draf sehingga penilaian bisa diubah. Selama draf, unit tidak melihat hasilnya. Perubahan status tercatat di Log Audit.',
+                showCancelButton: true, confirmButtonText: 'Buka kembali', cancelButtonText: 'Batal' });
+            if (!k.isConfirmed) return;
+            const { error } = await supabaseClient.from('supervisi_sesi').update({ status: 'draft' }).eq('id', S.aktif.id);
+            if (error) return Swal.fire('Gagal', pesanError(error), 'error');
+            S.cacheHasil.delete(S.aktif.id);
+            await bukaSesi(S.aktif.id);
+        };
+
+        window.kembaliKeDaftar = async function() {
+            await tuntaskanSimpan();
+            if (S.aktif && S.aktif.status === 'draft') S.dinilai.set(S.aktif.id, S.hasil.filter(h => h.status).length);
+            tampilUtama();
+        };
+
+        // =================================================================
+        // REKAP & TEMUAN
+        // =================================================================
+        async function dataRekap() {
+            const kodeP = document.getElementById('rPeriode').value, fu = document.getElementById('rUnit').value;
+            const [labelP, b1, b2] = PERIODE[kodeP];
+            const sesi = S.sesi.filter(s => s.status === 'selesai' && (!fu || s.unit_kerja === fu))
+                .filter(s => { const b = Number(String(s.tanggal).slice(5, 7)); return b >= b1 && b <= b2; });
+            const perlu = sesi.map(s => s.id).filter(id => !S.cacheHasil.has(id));
+            if (perlu.length) {
+                const baris = await hasilUntuk(perlu, 'id, id_sesi, urut, id_risiko, kategori_risiko, jenis_risiko, tingkat_risiko, id_tindakan, langkah, status, temuan, tindakan_diambil');
+                perlu.forEach(id => S.cacheHasil.set(id, []));
+                baris.forEach(h => S.cacheHasil.get(h.id_sesi).push(h));
+            }
+            const sesiById = new Map(sesi.map(s => [s.id, s]));
+            const hasil = sesi.flatMap(s => S.cacheHasil.get(s.id) || []);
+
+            // Per unit: termasuk unit yang punya risiko aktif berencana tetapi belum disupervisi di periode ini
+            const unit = new Map();
+            const unitBaru = nama => ({ nama, n: 0, akhir: null, kAkhir: null, s: 0, t: 0, tidak: 0, per: new Map(), risikoAktif: katalogUnit(nama).length });
+            S.unit.filter(u => (!fu || u === fu) && katalogUnit(u).length).forEach(u => unit.set(u, unitBaru(u)));
+            sesi.forEach(s => {
+                if (!unit.has(s.unit_kerja)) unit.set(s.unit_kerja, unitBaru(s.unit_kerja));
+                const u = unit.get(s.unit_kerja); u.n++;
+                if (!u.akhir || s.tanggal > u.akhir) { u.akhir = s.tanggal; u.kAkhir = s.kepatuhan; }
+            });
+            const kategori = new Map(), langkah = new Map();
+            hasil.forEach(h => {
+                const s = sesiById.get(h.id_sesi), u = unit.get(s.unit_kerja), kh = katHuruf(h.kategori_risiko);
+                kategori.set(kh, katLabel(h.kategori_risiko));
+                const sel = u.per.get(kh) || { s: 0, t: 0 };
+                sel.t++; u.t++; if (h.status === 'sesuai') { sel.s++; u.s++; } else u.tidak++;
+                u.per.set(kh, sel);
+                const b = langkah.get(h.id_tindakan) || { unit: s.unit_kerja, jenis: h.jenis_risiko, langkah: h.langkah, tgl: s.tanggal, n: 0, tidak: 0 };
+                if (s.tanggal >= b.tgl) { b.langkah = h.langkah; b.jenis = h.jenis_risiko; b.tgl = s.tanggal; }
+                b.n++; if (h.status === 'tidak_sesuai') b.tidak++;
+                langkah.set(h.id_tindakan, b);
+            });
+            const temuan = hasil.filter(h => h.status === 'tidak_sesuai').map(h => ({ ...h, sesi: sesiById.get(h.id_sesi) }))
+                .sort((a, b) => (b.sesi.tanggal || '').localeCompare(a.sesi.tanggal || '') || a.urut - b.urut);
+            const sesuai = hasil.filter(h => h.status === 'sesuai').length;
+            const daftarUnit = [...unit.values()].sort((a, b) => (b.n > 0) - (a.n > 0) || a.nama.localeCompare(b.nama));
+            return { labelP, fu, sesi, hasil, unit: daftarUnit,
+                     kategori: [...kategori.entries()].sort((a, b) => a[0].localeCompare(b[0])),
+                     langkah: [...langkah.values()].filter(b => b.tidak).sort((a, b) => b.tidak - a.tidak || b.tidak / b.n - a.tidak / a.n).slice(0, 10),
+                     temuan, rata: persen(sesuai, hasil.length) };
+        }
+
+        window.renderRekap = async function() {
+            const wadah = document.getElementById('isiRekap');
+            wadah.innerHTML = '<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin"></i></div>';
+            let d;
+            try { d = await dataRekap(); } catch (e) { wadah.innerHTML = `<div class="alert alert-danger">Gagal memuat rekap: ${pesanError(e)}</div>`; return; }
+            const disup = d.unit.filter(u => u.n).length, belum = d.unit.filter(u => !u.n);
+            const kartu = (angka, label, warna, ikon) => `<div class="col-6 col-md-3"><div class="stat" style="border-left:5px solid ${warna}"><div class="angka" style="color:${warna}">${angka}</div><div class="label"><i class="fas ${ikon} me-1"></i>${label}</div></div></div>`;
+            wadah.innerHTML = `
+                <div class="row g-3 mb-3">
+                    ${kartu(d.sesi.length, 'Supervisi selesai', '#2c3e50', 'fa-clipboard-check')}
+                    ${kartu(`${disup}<span class="fs-6 text-muted">/${d.unit.length}</span>`, 'Unit disupervisi', '#0d6efd', 'fa-hospital')}
+                    ${kartu(fmtP(d.rata), 'Kepatuhan rata-rata', d.rata == null ? '#6c757d' : d.rata >= 90 ? '#198754' : d.rata >= 75 ? '#d39e00' : '#dc3545', 'fa-percentage')}
+                    ${kartu(d.temuan.length, 'Temuan tidak sesuai', '#dc3545', 'fa-exclamation-circle')}
+                </div>
+                <div class="card-custom p-3 mb-3">
+                    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+                        <h6 class="fw-bold mb-0"><i class="fas fa-hospital me-2 text-danger"></i>Kepatuhan per unit</h6>
+                        <div class="small"><span class="lencana-k k-hijau">≥ 90%</span> <span class="lencana-k k-kuning">75–89%</span> <span class="lencana-k k-merah">&lt; 75%</span></div>
+                    </div>
+                    <p class="small text-muted mb-2">Persentase langkah mitigasi yang Sesuai pada supervisi ${esc(d.labelP.toLowerCase())} ${S.tahun}, juga per kategori risiko (arahkan kursor ke huruf kategori). Unit abu-abu punya risiko aktif berencana tetapi belum disupervisi pada periode ini.</p>
+                    <div class="table-responsive"><table class="table table-sm table-bordered heat-unit mb-1">
+                        <thead class="table-light"><tr><th>Unit</th><th>Risiko aktif</th><th>Supervisi</th><th>Terakhir</th><th>Kepatuhan terakhir</th><th>Rata-rata periode</th>
+                            ${d.kategori.map(([h, l]) => `<th title="${esc(l)}" style="cursor:help">${esc(h)}</th>`).join('')}<th>Temuan</th><th class="d-print-none"></th></tr></thead>
+                        <tbody>${d.unit.length ? d.unit.map(u => `<tr class="${u.n ? '' : 'belum-sup'}"><td class="fw-semibold">${esc(u.nama)}</td><td>${u.risikoAktif}</td><td>${u.n || '-'}</td><td class="text-nowrap">${u.n ? tgl(u.akhir) : 'belum disupervisi'}</td>
+                            <td>${u.n ? lencanaK(u.kAkhir) : ''}</td><td class="fw-bold ${kelasK(persen(u.s, u.t))}">${u.n ? fmtP(persen(u.s, u.t)) : ''}</td>
+                            ${d.kategori.map(([h, l]) => { const x = u.per.get(h); const p = x ? persen(x.s, x.t) : null; return `<td class="${kelasK(p)}" title="${esc(l)}${x ? `: ${x.s}/${x.t}` : ''}">${p == null ? '' : Math.round(p)}</td>`; }).join('')}
+                            <td>${u.tidak ? `<b class="text-danger">${u.tidak}</b>` : u.n ? '0' : ''}</td>
+                            <td class="d-print-none">${u.n ? '' : `<button class="btn btn-sm btn-outline-danger py-0" onclick="supervisiBaru('${escJsAttr(u.nama)}')">Supervisi</button>`}</td></tr>`).join('')
+                            : `<tr><td colspan="${8 + d.kategori.length}" class="text-muted text-center py-3">Belum ada unit dengan risiko Aktif berencana.</td></tr>`}</tbody>
+                    </table></div>
+                    ${d.kategori.length ? `<div class="small text-muted">${d.kategori.map(([h, l]) => `<b>${esc(h)}</b> ${esc(l.replace(/^[A-Z]\.\s*/, ''))}`).join(' · ')}</div>` : ''}
+                </div>
+                ${d.sesi.length ? `
+                <div class="card-custom p-3 mb-3">
+                    <h6 class="fw-bold mb-2"><i class="fas fa-sort-amount-down me-2 text-danger"></i>Rencana penanganan paling sering tidak sesuai</h6>
+                    ${d.langkah.length ? `<div class="table-responsive"><table class="table table-sm table-custom mb-0"><thead><tr><th>Unit</th><th>Risiko</th><th>Langkah mitigasi</th><th class="text-center">Tidak sesuai</th></tr></thead><tbody>
+                        ${d.langkah.map(b => `<tr><td>${esc(b.unit)}</td><td>${esc(b.jenis)}</td><td>${esc(b.langkah)}</td><td class="text-center text-nowrap"><b class="text-danger">${b.tidak}</b>/${b.n} supervisi</td></tr>`).join('')}
+                    </tbody></table></div>` : '<div class="text-success small"><i class="fas fa-check-circle me-1"></i>Semua langkah mitigasi sesuai pada periode ini.</div>'}
+                </div>
+                <div class="card-custom p-3 mb-3">
+                    <h6 class="fw-bold mb-2"><i class="fas fa-search me-2 text-danger"></i>Daftar temuan &amp; tindakan</h6>
+                    ${d.temuan.length ? `<div class="table-responsive" style="max-height: 520px;"><table class="table table-sm table-custom mb-0"><thead><tr><th>Tanggal</th><th>Unit</th><th>Risiko / langkah mitigasi</th><th>Catatan / temuan</th><th>Tindakan yang diambil</th></tr></thead><tbody>
+                        ${d.temuan.map(h => `<tr><td class="text-nowrap"><a href="#" onclick="bukaSesi('${escJsAttr(h.id_sesi)}'); return false;">${tgl(h.sesi.tanggal)}</a></td><td>${esc(h.sesi.unit_kerja)}</td>
+                            <td><div class="fw-semibold small">${esc(h.jenis_risiko)}</div>${esc(h.langkah)}</td><td>${esc(h.temuan || '-')}</td><td>${h.tindakan_diambil ? esc(h.tindakan_diambil) : '<span class="text-muted">-</span>'}</td></tr>`).join('')}
+                    </tbody></table></div>` : '<div class="text-muted small">Tidak ada temuan.</div>'}
+                </div>` : `<div class="card-custom p-4 text-center text-muted">Belum ada supervisi <b>selesai</b> pada ${esc(d.labelP)} ${S.tahun}${d.fu ? ' untuk unit ini' : ''}.</div>`}`;
+        };
+
+        // =================================================================
+        // CETAK
+        // =================================================================
+        async function cetakHTML(html) {
+            const d = document.getElementById('dokumenCetak');
+            d.innerHTML = html;
+            document.body.classList.add('mode-cetak');
+            const selesai = () => { document.body.classList.remove('mode-cetak'); d.innerHTML = ''; window.removeEventListener('afterprint', selesai); };
+            window.addEventListener('afterprint', selesai);
+            await Promise.all([...d.querySelectorAll('img')].map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; })));
+            setTimeout(() => window.print(), 150);
+        }
+        async function institusi() { if (!S.inst) S.inst = await ambilInstitusi(); return S.inst; }
+
+        // Satu lembar ceklis unit. Tanpa sesi = kosong dari Risk Register saat ini; dengan sesi = hasil supervisi.
+        function lembarCeklis(inst, unit, baris, sesi, tampilMeta = true) {
+            const kotak = isi => isi ? '&#9745;' : '&#9744;';
+            const titik = '..............................................';
+            const v = (x, kosong = titik) => x ? esc(x) : kosong;
+            const meta = b => {
+                if (!tampilMeta) return '';
+                const m = [b.pic ? 'PIC: ' + esc(b.pic) : '', b.tenggat ? 'Tenggat: ' + tgl(b.tenggat) : ''].filter(Boolean).join(' · ');
+                return m ? `<div class="ck-kecil">${m}</div>` : '';
+            };
+            const ringkas = sesi && sesi.status === 'selesai'
+                ? `<div class="ck-ringkas"><b>Hasil:</b> ${sesi.jml_sesuai} dari ${sesi.jml_butir} langkah Sesuai, ${sesi.jml_tidak_sesuai} Tidak Sesuai &mdash; <b>kepatuhan ${fmtP(sesi.kepatuhan)}</b></div>`
+                : sesi ? '<div class="ck-ringkas"><i>Draf &ndash; supervisi belum diselesaikan.</i></div>'
+                : `<div class="ck-ringkas ck-kecil">Isi dari Risk Register per ${tgl(hariIni())}: risiko Aktif dan rencana penanganannya.</div>`;
+            let no = 0;
+            return `<div class="ck-lembar">
+                ${kopLaporanHTML(inst, null, null)}
+                <div class="ck-judul">SUPERVISI RISIKO ${esc(String(unit || '').toUpperCase())}</div>
+                <table class="ck-id"><tr>
+                    <td class="lbl">Unit / Ruang</td><td style="width:33%">${v(unit)}</td>
+                    <td class="lbl">Hari / Tanggal</td><td>${sesi ? esc(tglPanjang(sesi.tanggal)) : titik}</td></tr>
+                    <tr><td class="lbl">Pendamping unit</td><td>${v(sesi && sesi.pendamping)}</td>
+                    <td class="lbl">Jam</td><td>${sesi && sesi.jam ? esc(jam(sesi.jam)) : '..................'}</td></tr></table>
+                ${ringkas}
+                <table class="ck">
+                    <colgroup><col style="width:5%"><col style="width:17%"><col style="width:28%"><col style="width:14%"><col style="width:18%"><col style="width:18%"></colgroup>
+                    <thead><tr><th>No.</th><th>Jenis Risiko</th><th>Langkah Mitigasi yang Harus Dilakukan</th><th>Status</th><th>Catatan / Temuan</th><th>Tindakan yang Diambil</th></tr></thead>
+                    ${kelompokkan(baris).map(k => `<tbody class="kat"><tr><td colspan="6">${esc(katLabel(k.kategori))}</td></tr></tbody>
+                        ${k.risiko.map(r => { no++; return `<tbody>${r.butir.map((b, bi) => `<tr class="${sesi ? '' : 'isi-kosong'}">
+                            ${bi === 0 ? `<td class="tengah" rowspan="${r.butir.length}">${no}</td><td rowspan="${r.butir.length}"><b>${esc(r.jenis)}</b>${r.tingkat ? `<div class="ck-kecil">Tingkat: ${esc(r.tingkat)}</div>` : ''}</td>` : ''}
+                            <td>${esc(b.langkah)}${meta(b)}</td>
+                            <td class="ck-kotak">${kotak(b.status === 'sesuai')} Sesuai<br>${kotak(b.status === 'tidak_sesuai')} Tidak Sesuai</td>
+                            <td>${esc(b.temuan || '')}</td><td>${esc(b.tindakan_diambil || '')}</td></tr>`).join('')}</tbody>`; }).join('')}`).join('')}
+                </table>
+                <div class="ck-catatan"><b>Catatan umum / rekomendasi:</b><br>${sesi && sesi.catatan ? esc(sesi.catatan).replace(/\n/g, '<br>') : ''}</div>
+                <table class="ck-ttd"><tr>
+                    <td><b>PELAKSANA SUPERVISI</b>
+                        <div class="baris">Nama: ${sesi ? '<b>' + esc(sesi.pelaksana) + '</b>' : '.....................................................'}</div>
+                        <div class="baris" style="margin-top:22px">Tanda Tangan: .............................................</div>
+                        <div class="baris">Tanggal/Jam: ${sesi ? esc(tgl(sesi.tanggal)) + (sesi.jam ? ', ' + esc(jam(sesi.jam)) : '') : '.....................................................'}</div></td>
+                    <td><b>PENANGGUNG JAWAB / PENDAMPING UNIT</b>
+                        <div class="baris">Nama: ${sesi && sesi.pendamping ? '<b>' + esc(sesi.pendamping) + '</b>' : '.....................................................'}</div>
+                        <div class="baris" style="margin-top:22px">Tanda Tangan: .............................................</div></td>
+                </tr></table>
+            </div>`;
+        }
+
+        window.bukaCetakKosong = function() {
+            document.getElementById('cUnit').innerHTML = S.unit.map((u, i) => {
+                const rs = katalogUnit(u), ada = rs.length > 0;
+                return `<div class="form-check" data-nama="${esc(u.toLowerCase())}"><input class="form-check-input" type="checkbox" id="cu_${i}" value="${esc(u)}" ${ada ? '' : 'disabled'}>
+                    <label class="form-check-label small ${ada ? '' : 'text-muted'}" for="cu_${i}">${esc(u)} <span class="text-muted">${ada ? `(${rs.length} risiko, ${jmlLangkah(rs)} langkah)` : '– belum ada risiko aktif berencana'}</span></label></div>`;
+            }).join('') || '<div class="small text-muted">Belum ada unit.</div>';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCetak')).show();
+        };
+        window.saringUnitCetak = q => { q = q.trim().toLowerCase(); document.querySelectorAll('#cUnit .form-check').forEach(el => el.classList.toggle('d-none', !!q && !el.dataset.nama.includes(q))); };
+        window.centangUnitCetak = on => document.querySelectorAll('#cUnit .form-check').forEach(el => { const i = el.querySelector('input'); if (!i.disabled && (!el.classList.contains('d-none') || !on)) i.checked = on; });
+
+        window.cetakKosong = async function() {
+            const unit = [...document.querySelectorAll('#cUnit input:checked')].map(i => i.value);
+            if (!unit.length) return Swal.fire('Pilih unit', 'Centang minimal satu unit yang punya risiko aktif berencana.', 'warning');
+            const meta = document.getElementById('cMeta').checked;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCetak')).hide();
+            const inst = await institusi();
+            cetakHTML(unit.map(u => lembarCeklis(inst, u, barisKatalog(u), null, meta)).join(''));
+        };
+
+        window.cetakSesi = async function(id) {
+            await tuntaskanSimpan();
+            const sesi = S.aktif && S.aktif.id === id ? S.aktif : S.sesi.find(s => s.id === id);
+            let hasil = S.aktif && S.aktif.id === id ? S.hasil : null;
+            if (!hasil) {
+                const r = await ambilSemua(() => supabaseClient.from('supervisi_hasil').select('*').eq('id_sesi', id).order('urut').order('id'));
+                if (r.error) return Swal.fire('Gagal', pesanError(r.error), 'error');
+                hasil = r.data || [];
+            }
+            cetakHTML(lembarCeklis(await institusi(), sesi.unit_kerja, hasil, sesi));
+        };
+
+        window.cetakRekap = async function() {
+            let d;
+            try { d = await dataRekap(); } catch (e) { return Swal.fire('Gagal', pesanError(e), 'error'); }
+            if (!d.unit.length) return Swal.fire('Belum ada data', 'Belum ada unit dengan risiko aktif berencana.', 'info');
+            const inst = await institusi();
+            const sel = p => p == null ? '' : `<span class="${kelasK(p)}" style="display:block">${Math.round(p)}</span>`;
+            cetakHTML(`<div>${kopLaporanHTML(inst, 'REKAP SUPERVISI RISIKO UNIT', `${d.fu ? d.fu + ' · ' : ''}${d.labelP} ${S.tahun}`)}
+                <p>${d.sesi.length} supervisi selesai di ${d.unit.filter(u => u.n).length} dari ${d.unit.length} unit yang memiliki risiko aktif berencana. Kepatuhan rata-rata <b>${fmtP(d.rata)}</b>; ${d.temuan.length} temuan tidak sesuai.</p>
+                <h3 class="rk">A. Kepatuhan per unit (%)</h3>
+                <table class="rk"><thead><tr><th>Unit</th><th>Risiko aktif</th><th>Sup.</th><th>Terakhir</th><th>Kepatuhan terakhir</th><th>Rata-rata</th>${d.kategori.map(([h]) => `<th>${esc(h)}</th>`).join('')}<th>Temuan</th></tr></thead><tbody>
+                ${d.unit.map(u => `<tr><td>${esc(u.nama)}</td><td style="text-align:center">${u.risikoAktif}</td><td style="text-align:center">${u.n || '-'}</td><td>${u.n ? tgl(u.akhir) : 'belum disupervisi'}</td>
+                    <td style="text-align:center">${u.n ? fmtP(u.kAkhir) : ''}</td><td style="text-align:center"><b>${u.n ? fmtP(persen(u.s, u.t)) : ''}</b></td>
+                    ${d.kategori.map(([h]) => { const x = u.per.get(h); return `<td style="text-align:center;padding:0">${x ? sel(persen(x.s, x.t)) : ''}</td>`; }).join('')}<td style="text-align:center">${u.n ? u.tidak : ''}</td></tr>`).join('')}
+                </tbody></table>
+                ${d.kategori.length ? `<div style="font-size:7.5pt">${d.kategori.map(([h, l]) => `<b>${esc(h)}</b> ${esc(l.replace(/^[A-Z]\.\s*/, ''))}`).join(' &nbsp;·&nbsp; ')}</div>` : ''}
+                <h3 class="rk">B. Rencana penanganan paling sering tidak sesuai</h3>
+                ${d.langkah.length ? `<table class="rk"><thead><tr><th>Unit</th><th>Risiko</th><th>Langkah mitigasi</th><th>Tidak sesuai</th></tr></thead><tbody>
+                ${d.langkah.map(b => `<tr><td>${esc(b.unit)}</td><td>${esc(b.jenis)}</td><td>${esc(b.langkah)}</td><td style="text-align:center">${b.tidak}/${b.n}</td></tr>`).join('')}</tbody></table>` : '<p>Tidak ada.</p>'}
+                <h3 class="rk">C. Daftar temuan &amp; tindakan</h3>
+                ${d.temuan.length ? `<table class="rk"><thead><tr><th>Tanggal</th><th>Unit</th><th>Risiko / langkah mitigasi</th><th>Catatan / temuan</th><th>Tindakan</th></tr></thead><tbody>
+                ${d.temuan.map(h => `<tr><td style="white-space:nowrap">${tgl(h.sesi.tanggal)}</td><td>${esc(h.sesi.unit_kerja)}</td><td><b>${esc(h.jenis_risiko)}</b><br>${esc(h.langkah)}</td><td>${esc(h.temuan || '')}</td><td>${esc(h.tindakan_diambil || '')}</td></tr>`).join('')}</tbody></table>` : '<p>Tidak ada temuan.</p>'}
+                ${ttdHTML(inst, [{ jabatan: 'Ketua Komite Mutu dan Keselamatan Pasien', nama: inst.ketua_komite_nama, nip: inst.ketua_komite_nip }])}</div>`);
+        };
+    </script>
+</body>
+</html>

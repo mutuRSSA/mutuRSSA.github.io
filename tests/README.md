@@ -12,6 +12,7 @@ Menguji aturan yang dijaga database dan kesamaan hasil mesin rumus:
 | `sql/06_survei_budaya.sql` | Survei hanya diterima saat periode dibuka, hanya satu periode dibuka, unit wajib dari daftar. |
 | `sql/07_laporan.sql` | Laporan periodik: draf → diajukan → disetujui, versi naik saat kompilasi ulang, isi terkunci saat diajukan/disetujui, disposisi wajib, riwayat, umpan balik unit hanya terbaca unitnya sendiri setelah disetujui. |
 | `sql/10_laporan_survei_budaya.sql` | Narasi Laporan Hasil Survei Budaya: satu per periode × cakupan, penyunting tercatat, hanya Komite yang dapat membaca/menyimpan. |
+| `sql/11_ceklis_supervisi.sql` | Ceklis supervisi risiko: isi diambil dari risiko Aktif unit + rencana penanganan (draf, tanpa rencana, rencana batal tidak ikut), pilih sebagian risiko, salinan tidak berubah saat Risk Register diubah/dihapus, selesai wajib semua dinilai + temuan untuk Tidak Sesuai, kepatuhan dihitung database, terkunci & buka kembali, unit hanya membaca hasil unitnya yang sudah selesai, ganti nama unit ikut. |
 | mesin rumus | `hitung_capaian_mutu()` (database) dibandingkan dengan `engine_mutu.js` pada ±1.000 kelompok data & rumus acak (COUNTALL, COUNTIF, SUM, KONSTAN, syarat bertingkat, GABUNGAN, isian kosong/aneh). |
 
 Setiap uji berjalan di dalam **satu transaksi yang selalu di-ROLLBACK**: pengguna, unit, indikator, dan data uji dibuat lalu dibuang lagi. Tidak ada yang tersimpan.
