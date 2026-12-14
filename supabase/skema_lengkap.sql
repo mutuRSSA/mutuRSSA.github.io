@@ -3136,13 +3136,13 @@ CREATE TABLE public.data_risiko (
     unit_kerja text NOT NULL,
     risiko_teridentifikasi text NOT NULL,
     penyebab text,
-    dampak integer NOT NULL,
-    frekuensi integer NOT NULL,
+    dampak integer,
+    frekuensi integer,
     dampak_timbul text,
     penanganan_saat_ini text,
-    kontrol integer NOT NULL,
-    skor_risiko integer NOT NULL,
-    skor_akhir integer NOT NULL,
+    kontrol integer,
+    skor_risiko integer,
+    skor_akhir integer,
     status text DEFAULT 'draft'::text,
     kategori_risiko text,
     rencana_penanganan text,
@@ -3166,6 +3166,7 @@ CREATE TABLE public.data_risiko (
     alasan_tutup text,
     ditutup_pada timestamp with time zone,
     diperbarui_pada timestamp with time zone DEFAULT now(),
+    CONSTRAINT data_risiko_skor_wajib_check CHECK (((status = ANY (ARRAY['draft'::text, 'revisi'::text])) OR ((dampak IS NOT NULL) AND (frekuensi IS NOT NULL)))),
     CONSTRAINT data_risiko_status_alur_check CHECK ((status = ANY (ARRAY['draft'::text, 'terkirim'::text, 'diajukan'::text, 'revisi'::text, 'aktif'::text, 'ditutup'::text])))
 );
 
