@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node jalankan.mjs"
+    "test": "node jalankan.mjs",
+    "pulihkan": "node pulihkan_backup.mjs"
   },
   "dependencies": {
     "pg": "^8.13.0"

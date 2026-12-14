@@ -6,3 +6,7 @@ supabase/.temp/
 
 # Dependensi
 node_modules/
+
+# Backup database dari Google Drive (berisi data pasien & insiden) - JANGAN di-commit
+backup_*/
+*.backup.json

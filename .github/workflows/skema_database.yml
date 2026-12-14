@@ -1,0 +1,58 @@
+# Perbarui supabase/skema_lengkap.sql (STRUKTUR database saja, tanpa data) dari Supabase.
+# Dijalankan manual: tab Actions > "Perbarui skema database" > Run workflow.
+# Jalankan setiap kali selesai menjalankan migrasi baru di SQL Editor.
+#
+# Sekali pasang: Settings > Secrets and variables > Actions > New repository secret
+#   Nama : SUPABASE_DB_URL
+#   Nilai: Supabase > tombol Connect > Session pooler (URI), ganti [YOUR-PASSWORD] dengan
+#          password database. Karakter khusus di password harus di-URL-encode (@ -> %40, # -> %23).
+# Secret tidak terlihat oleh siapa pun (juga di repo publik) dan tidak tercetak di log.
+name: Perbarui skema database
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dump skema public (tanpa data) dengan pg_dump 17
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Secret SUPABASE_DB_URL belum diisi (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          # pg_dump harus >= versi server (Supabase: Postgres 17). Docker tersedia di runner GitHub.
+          docker run --rm -e DBURL="$SUPABASE_DB_URL" postgres:17 \
+            sh -c 'pg_dump "$DBURL" --schema-only --schema=public --no-owner' > supabase/skema_lengkap.tmp
+          # Baris "\restrict <token acak>" (pg_dump terbaru) berubah tiap dump; dibuang supaya diff tetap bersih
+          grep -vE '^\\(un)?restrict ' supabase/skema_lengkap.tmp > supabase/skema_lengkap.sql
+          rm supabase/skema_lengkap.tmp
+          if ! grep -qi "create table" supabase/skema_lengkap.sql; then
+            echo "::error::Hasil dump tidak berisi tabel; periksa SUPABASE_DB_URL."
+            exit 1
+          fi
+          if grep -qiE "^COPY |^INSERT INTO" supabase/skema_lengkap.sql; then
+            echo "::error::Hasil dump berisi data; dibatalkan supaya data tidak masuk repo publik."
+            exit 1
+          fi
+          echo "Tabel: $(grep -ci 'create table' supabase/skema_lengkap.sql)"
+
+      - name: Commit bila berubah
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add supabase/skema_lengkap.sql
+          if git diff --cached --quiet; then
+            echo "Skema tidak berubah."
+          else
+            git commit -m "Perbarui skema_lengkap.sql dari Supabase"
+            git push
+          fi
