@@ -43,3 +43,14 @@ select pg_temp.cek((select kategori from public.profil_risiko_item where id_risi
 -- Unit lain tidak melihat risiko unit A
 select pg_temp.sebagai('petugas2');
 select pg_temp.cek((select count(*) from public.data_risiko where id_risiko like 'UJI-%') = 0, 'Risiko unit lain tidak terlihat');
+
+-- Draf boleh disimpan sebelum dampak & probabilitas dipilih (kolom lama "kontrol" tidak dikirim aplikasi);
+-- di luar draf/revisi dampak & probabilitas wajib
+select pg_temp.sebagai('petugas');
+insert into public.data_risiko (id_risiko, tahun, unit_kerja, risiko_teridentifikasi, status) values ('UJI-D1', 2031, 'UNIT UJI A', 'Draf tanpa skor', 'draft');
+select pg_temp.cek((select skor_risiko is null and tingkat_risiko is null from public.data_risiko where id_risiko = 'UJI-D1'), 'Draf tanpa dampak & probabilitas tersimpan');
+select pg_temp.harus_gagal($q$update public.data_risiko set status = 'diajukan', kategori_risiko = 'A' where id_risiko = 'UJI-D1'$q$,
+  'Dampak dan probabilitas', 'Mengajukan tanpa dampak & probabilitas ditolak');
+select pg_temp.sebagai('sistem');
+select pg_temp.harus_gagal($q$insert into public.data_risiko (id_risiko, tahun, unit_kerja, risiko_teridentifikasi, status) values ('UJI-D2', 2031, 'UNIT UJI A', 'x', 'aktif')$q$,
+  'skor_wajib', 'Risiko aktif tanpa dampak & probabilitas ditolak');

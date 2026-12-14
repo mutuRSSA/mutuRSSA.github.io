@@ -1,9 +1,9 @@
 -- Verifikasi insiden: Komite menetapkan jenis insiden & grading; jenis investigasi otomatis.
 select pg_temp.sebagai('sistem');
 insert into public.data_insiden (id_insiden, unit_pelapor, jenis_insiden, skor_dampak, skor_probabilitas,
-                                 waktu_insiden, waktu_lapor, kronologi, nama_pelapor)
-values ('c0000000-0000-4000-8000-000000000091', 'UNIT UJI A', 'KNC', 2, 2, now() - interval '2 days', now(), 'Uji', 'Uji'),
-       ('c0000000-0000-4000-8000-000000000092', 'UNIT UJI A', 'KPC', 4, 4, now() - interval '2 days', now(), 'Uji', 'Uji');
+                                 waktu_insiden, waktu_lapor, kronologi, nama_pelapor, lokasi_kejadian, tindakan_segera)
+values ('c0000000-0000-4000-8000-000000000091', 'UNIT UJI A', 'KNC', 2, 2, now() - interval '2 days', now(), 'Uji', 'Uji', 'Ruang uji', 'Uji'),
+       ('c0000000-0000-4000-8000-000000000092', 'UNIT UJI A', 'KPC', 4, 4, now() - interval '2 days', now(), 'Uji', 'Uji', 'Ruang uji', 'Uji');
 select pg_temp.cek((select grading_pelapor = 'Biru' and jenis_insiden_pelapor = 'KNC' and skor_dampak_pelapor = 2 and status_investigasi = 'Baru'
                       from public.data_insiden where id_insiden = 'c0000000-0000-4000-8000-000000000091'), 'Isian pelapor tersimpan saat laporan masuk');
 

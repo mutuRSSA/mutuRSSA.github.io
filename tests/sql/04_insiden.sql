@@ -1,9 +1,9 @@
 -- Grading insiden dari matriks & alur penanganan IKP.
 select pg_temp.sebagai('sistem');
 insert into public.data_insiden (id_insiden, unit_pelapor, jenis_insiden, skor_dampak, skor_probabilitas, grading_risiko,
-                                 status_investigasi, waktu_insiden, waktu_lapor, kronologi, nama_pelapor)
-values ('c0000000-0000-4000-8000-000000000001', 'UNIT UJI A', 'Sentinel', 1, 1, 'Biru', 'Selesai', now() - interval '3 days', now(), 'Uji', 'Uji'),
-       ('c0000000-0000-4000-8000-000000000002', 'UNIT UJI A', 'KNC', 1, 1, 'Merah', null, now() - interval '1 day', now(), 'Uji', 'Uji');
+                                 status_investigasi, waktu_insiden, waktu_lapor, kronologi, nama_pelapor, lokasi_kejadian, tindakan_segera)
+values ('c0000000-0000-4000-8000-000000000001', 'UNIT UJI A', 'Sentinel', 1, 1, 'Biru', 'Selesai', now() - interval '3 days', now(), 'Uji', 'Uji', 'Ruang uji', 'Uji'),
+       ('c0000000-0000-4000-8000-000000000002', 'UNIT UJI A', 'KNC', 1, 1, 'Merah', null, now() - interval '1 day', now(), 'Uji', 'Uji', 'Ruang uji', 'Uji');
 select pg_temp.cek((select grading_risiko from public.data_insiden where id_insiden = 'c0000000-0000-4000-8000-000000000001') = 'Merah', 'Sentinel selalu Merah');
 select pg_temp.cek((select grading_risiko from public.data_insiden where id_insiden = 'c0000000-0000-4000-8000-000000000002') = public.mutu_grading_insiden('KNC', 1, 1), 'Grading dihitung ulang dari skor');
 select pg_temp.cek((select status_investigasi from public.data_insiden where id_insiden = 'c0000000-0000-4000-8000-000000000001') = 'Baru', 'Laporan baru selalu berstatus Baru');

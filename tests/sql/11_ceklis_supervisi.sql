@@ -8,12 +8,13 @@ insert into public.data_risiko (id_risiko, unit_kerja, tahun, risiko_teridentifi
   ('UJI-S2', 'UNIT UJI A', 2031, 'Salah pemberian obat high alert',  'A. RISIKO KLINIS',            5, 5, 'aktif'),
   ('UJI-S3', 'UNIT UJI A', 2031, 'Risiko draf (belum diverifikasi)', 'A. RISIKO KLINIS',            1, 1, 'draft'),
   ('UJI-S4', 'UNIT UJI A', 2031, 'Risiko aktif tanpa rencana',       'A. RISIKO KLINIS',            1, 1, 'aktif');
-insert into public.risiko_tindakan (id_risiko, opsi, tindakan, pic, tenggat, status) values
-  ('UJI-S1', 'kurangi', 'Pasang pegangan di kamar mandi',      'IPSRS',       date '2031-03-31', 'berjalan'),
-  ('UJI-S2', 'kurangi', 'Double check obat high alert',        'Kepala Ruang', date '2031-02-28', 'rencana'),
-  ('UJI-S2', 'kurangi', 'Label high alert pada semua ampul',   'Farmasi',     null,              'selesai'),
-  ('UJI-S2', 'hindari', 'Rencana yang dibatalkan',             null,          null,              'batal'),
-  ('UJI-S3', 'kurangi', 'Tindakan risiko draf',                null,          null,              'rencana');
+-- dibuat_pada diisi berurutan: dalam satu transaksi now() sama, sehingga urutan tanpa ini acak
+insert into public.risiko_tindakan (id_risiko, opsi, tindakan, pic, tenggat, status, dibuat_pada) values
+  ('UJI-S1', 'kurangi', 'Pasang pegangan di kamar mandi',      'IPSRS',       date '2031-03-31', 'berjalan', now() - interval '5 min'),
+  ('UJI-S2', 'kurangi', 'Double check obat high alert',        'Kepala Ruang', date '2031-02-28', 'rencana',  now() - interval '4 min'),
+  ('UJI-S2', 'kurangi', 'Label high alert pada semua ampul',   'Farmasi',     null,              'selesai',  now() - interval '3 min'),
+  ('UJI-S2', 'hindari', 'Rencana yang dibatalkan',             null,          null,              'batal',    now() - interval '2 min'),
+  ('UJI-S3', 'kurangi', 'Tindakan risiko draf',                null,          null,              'rencana',  now() - interval '1 min');
 
 -- Unit tanpa risiko aktif berencana / unit tak terdaftar ditolak
 select pg_temp.harus_gagal($q$select public.buat_sesi_supervisi('UNIT UJI B', current_date, '09:00', 'Komite Uji')$q$,
