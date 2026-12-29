@@ -108,7 +108,8 @@ function lgGaris(opsi) {
     sk.tik.forEach(t => { g.strokeStyle = LG_GRID; g.beginPath(); g.moveTo(kiri, Y(t)); g.lineTo(kanan, Y(t)); g.stroke(); lgTeks(g, lgFmt(t), kiri - 6, Y(t), { rata: 'right', ukuran: 10 }); });
     opsi.label.forEach((l, i) => lgTeks(g, l, X(i), bawah + 14, { rata: 'center', ukuran: 10 }));
     // seri
-    seri.forEach(s => {
+    // utamaDiAtas: seri pertama digambar terakhir agar tidak tertutup seri lain
+    (opsi.utamaDiAtas ? seri.slice().reverse() : seri).forEach(s => {
         g.strokeStyle = s.warna; g.lineWidth = 2; g.setLineDash(s.putus ? [6, 4] : []);
         g.beginPath(); let mulai = false;
         s.data.forEach((v, i) => { if (v === null || v === undefined) { mulai = false; return; } if (!mulai) { g.moveTo(X(i), Y(v)); mulai = true; } else g.lineTo(X(i), Y(v)); });
@@ -200,4 +201,46 @@ function lgBatang(opsi) {
     return lgSelesai(k);
 }
 
-if (typeof module !== 'undefined') module.exports = { lgGaris, lgBatang, LG_SERI, LG_STATUS, LG_GRADING };
+/**
+ * Batang berkelompok persen: capaian RS vs RS setara per bulan, dengan target per bulan.
+ * Nilai 0 ditulis "0"; tanpa data ditulis "–" (dibedakan, tidak digambar sebagai 0).
+ * opsi: { label[], seri:[{nama, data[], warna}], target[], namaTarget, lebar, tinggi }
+ */
+function lgBanding(opsi) {
+    const L = opsi.lebar || 640, T = opsi.tinggi || 270, seri = opsi.seri, n = opsi.label.length;
+    const k = lgKanvas(L, T), g = k.g;
+    const ada = v => v !== null && v !== undefined && !isNaN(v);
+    const semua = seri.flatMap(s => s.data).concat(opsi.target || []).filter(ada);
+    const mx = Math.max(1, ...semua);
+    const sk = mx > 50 && mx <= 100 ? { atas: 100, tik: [0, 20, 40, 60, 80, 100] } : lgSkala(0, mx, 4);
+    const kiri = 40, kanan = L - 10, atas = 22, bawah = T - 52;
+    const Y = v => bawah - v / sk.atas * (bawah - atas);
+    g.lineWidth = 1;
+    sk.tik.forEach(t => { g.strokeStyle = LG_GRID; g.beginPath(); g.moveTo(kiri, Y(t)); g.lineTo(kanan, Y(t)); g.stroke(); lgTeks(g, lgFmt(t), kiri - 6, Y(t), { rata: 'right', ukuran: 10 }); });
+    const pita = (kanan - kiri) / n, jarak = 3, tebal = Math.min(44, (pita * 0.84 - jarak * (seri.length - 1)) / seri.length);
+    const lebarKel = tebal * seri.length + jarak * (seri.length - 1);
+    const tulis = [];
+    opsi.label.forEach((lbl, i) => {
+        const x0 = kiri + pita * (i + 0.5) - lebarKel / 2;
+        lgTeks(g, lbl, kiri + pita * (i + 0.5), bawah + 14, { rata: 'center', ukuran: 11, warna: LG_TEKS });
+        seri.forEach((s, j) => {
+            const x = x0 + j * (tebal + jarak), v = s.data[i];
+            if (ada(v) && v > 0) { g.fillStyle = s.warna; lgBatangBulat(g, x, Y(v), tebal, Math.max(1, bawah - Y(v)), 'atas'); g.fill(); }
+            tulis.push([ada(v) ? lgFmt(v) : '–', x + tebal / 2, ada(v) ? Y(v) - 8 : bawah - 8, j === 0]);
+        });
+        const t = (opsi.target || [])[i];
+        if (ada(t)) { g.strokeStyle = LG_TEKS2; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(kiri + pita * i, Y(t)); g.lineTo(kiri + pita * (i + 1), Y(t)); g.stroke(); g.setLineDash([]); }
+    });
+    // label nilai di atas garis target, dengan latar putih tipis agar terbaca
+    tulis.forEach(([t, x, y, utama]) => {
+        g.font = `${utama ? '600 ' : ''}10px ${LG_FONT}`;
+        const w = g.measureText(t).width;
+        g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(x - w / 2 - 1, y - 6, w + 2, 12);
+        lgTeks(g, t, x, y, { rata: 'center', ukuran: 10, warna: LG_TEKS, tebal: utama });
+    });
+    g.strokeStyle = LG_SUMBU; g.lineWidth = 1; g.beginPath(); g.moveTo(kiri, bawah); g.lineTo(kanan, bawah); g.stroke();
+    lgLegenda(g, seri.concat((opsi.target || []).some(ada) ? [{ nama: opsi.namaTarget || 'Target', warna: LG_TEKS2, putus: true }] : []), kiri, T - 14, kanan - kiri);
+    return lgSelesai(k);
+}
+
+if (typeof module !== 'undefined') module.exports = { lgGaris, lgBatang, lgBanding, LG_SERI, LG_STATUS, LG_GRADING };

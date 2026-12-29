@@ -174,14 +174,28 @@ function ldSeksi(anak, o = {}) {
 // ---------------------------------------------------------------------
 // Grafik untuk laporan
 // ---------------------------------------------------------------------
-function ldGrafikLaporan(snap) {
+// Grafik INM bersama RS setara; null bila indikator tidak punya data pembanding pada periode ini
+function ldGrafikBanding(i, snap, nb, namaRs) {
+    const pb = snap.pembandingInm, kode = pb && pb.kodeInd[i.id];
+    const data = kode && pb.nilai[kode];
+    if (!data) return null;
+    const bulan = snap.periode.bulan;
+    const seri = [{ nama: namaRs, data: bulan.map(b => i.bulan[b] ? i.bulan[b].c : null), warna: LG_SERI[0] }]
+        .concat(pb.rs.map((r, k) => ({ nama: r.nama, data: bulan.map(b => { const v = (data[r.id] || {})[b]; return v === undefined ? null : v; }), warna: LG_SERI[1 + k % (LG_SERI.length - 1)] })));
+    const target = bulan.map(b => i.bulan[b] ? i.bulan[b].t : i.target);
+    if (bulan.length <= 6) return lgBanding({ label: nb, seri, target, namaTarget: `Target ${ldTarget(i)}` });
+    return lgGaris({ label: nb, satuan: '%', lebar: 640, tinggi: 260, utamaDiAtas: true, seri: seri.concat([{ nama: 'Target', data: target, warna: LG_NETRAL, putus: true }]) });
+}
+function ldGrafikLaporan(snap, inst = {}) {
     const g = {}, nb = snap.periode.namaBulan.map(b => snap.periode.bulan.length > 6 ? b.slice(0, 3) : b);
     const m = snap.mutu.ringkasan;
     const kat = ['INM', 'IMP-RS', 'IMP-Unit', 'Lainnya'].filter(k => m[k] && m[k].total);
     g.mutuRingkas = lgBatang({ bulat: true, label: kat,
         seri: [{ nama: 'Tercapai', data: kat.map(k => m[k].tercapai), warna: LG_STATUS.baik }, { nama: 'Tidak tercapai', data: kat.map(k => m[k].tidak), warna: LG_STATUS.kritis }] });
-    g.indikator = {};
+    g.indikator = {}; g.banding = {};
     snap.mutu.indikator.filter(i => !i.tidakLapor && (i.jenis !== 'IMP-Unit' || i.tercapai === false)).forEach((i, k) => {
+        const bd = i.jenis === 'INM' ? ldGrafikBanding(i, snap, nb, inst.nama_singkat || inst.nama_rs || 'RS kita') : null;
+        if (bd) { g.indikator[`${i.id}|${i.unit}`] = bd; g.banding[`${i.id}|${i.unit}`] = true; return; }
         g.indikator[`${i.id}|${i.unit}`] = lgGaris({ label: nb, satuan: i.satuan, tinggi: 220,
             seri: [{ nama: 'Capaian', data: snap.periode.bulan.map(b => i.bulan[b] ? i.bulan[b].c : null), warna: LG_SERI[0] },
                    { nama: 'Target', data: snap.periode.bulan.map(b => i.bulan[b] ? i.bulan[b].t : i.target), warna: LG_NETRAL, putus: true }] });
@@ -268,6 +282,11 @@ function ldTabelIndikator(items, snap, denganUnit) {
         ...(bulanKolom ? snap.periode.bulan.map(b => i.bulan[b] ? { teks: ldAngka(i.bulan[b].c), warna: i.bulan[b].ok === false ? 'B42318' : undefined } : '-') : []),
         { teks: ldAngka(i.nilai), tebal: true }, ldAngka(i.sebelumnya), ldAngka(i.tahunLalu), i.tidakLapor ? { teks: 'Tidak ada data' } : ldStatus(i.tercapai)]), { ukuran: bulanKolom && snap.periode.bulan.length > 3 ? 15 : 16 });
 }
+function ldMetodeBanding(pb) {
+    if (!pb) return '';
+    const tgl = pb.diambil ? ` (diambil ${new Date(pb.diambil).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })})` : '';
+    return ` Grafik Indikator Nasional Mutu juga menampilkan capaian bulanan rumah sakit setara, yaitu ${pb.rs.map(r => r.nama).join(' dan ')}, dari publikasi Indikator Nasional Mutu Kementerian Kesehatan RI, keslan.kemkes.go.id/inm${tgl}. Perbandingan dilakukan langsung antarpersentase bulanan. Nilai rumah sakit pembanding yang kosong ditulis "–"; nilai 0 pada sumber juga diperlakukan sebagai tidak ada data, kecuali pada Penundaan Operasi Elektif.`;
+}
 function ldBlokIndikator(items, snap, grafik) {
     const out = [];
     items.filter(i => !i.tidakLapor).forEach((i, k) => {
@@ -279,7 +298,7 @@ function ldBlokIndikator(items, snap, grafik) {
         if (i.pdsa && i.pdsa.status !== 'belum') kal.push(`PDSA ${i.pdsa.status === 'berjalan' ? 'sedang berjalan (fase ' + i.pdsa.fase + ')' : 'telah selesai'}${i.pdsa.masalah ? '; masalah: ' + i.pdsa.masalah : ''}${i.pdsa.rencana ? '; rencana: ' + i.pdsa.rencana : ''}.`);
         else if (i.tercapai === false) kal.push('Belum ada PDSA untuk indikator ini.');
         out.push(ldJudul(`${k + 1}. ${i.judul}${i.jenis === 'IMP-Unit' ? ' — ' + i.unit : ''}`, 3));
-        if (gr) out.push(...ldGambar(gr, 13));
+        if (gr) out.push(...(grafik.banding[`${i.id}|${i.unit}`] ? ldGambar(gr, 15, 'Perbandingan dengan RS setara. Sumber data RS pembanding: Kementerian Kesehatan RI (keslan.kemkes.go.id/inm).' + (snap.periode.bulan.length <= 6 ? ' Tanda "–" berarti tidak ada data.' : '')) : ldGambar(gr, 13)));
         out.push(ldP(kal.join(' ')));
     });
     return out;
@@ -324,7 +343,7 @@ function ldSampul(inst, judul, sub) {
 
 function lapDokumenDireksi(snap, narasi, inst, meta = {}) {
     ldInstansiNomor = 0;
-    const grafik = ldGrafikLaporan(snap);
+    const grafik = ldGrafikLaporan(snap, inst);
     const P = snap.periode, m = snap.mutu, ins = snap.insiden, bud = snap.budaya, r = snap.risiko, f = snap.fmea;
     const judulLap = 'LAPORAN PENINGKATAN MUTU DAN KESELAMATAN PASIEN TERINTEGRASI';
     const nm = inst.nama_rs || 'Rumah Sakit';
@@ -367,7 +386,7 @@ Kami menyampaikan terima kasih kepada seluruh unit kerja, penanggung jawab data,
         ldJudul('B. Tujuan', 2), ...ldDaftar([`Menyajikan capaian indikator mutu dan tindak lanjutnya pada ${P.label}.`, 'Menyajikan gambaran insiden keselamatan pasien, penanganannya, dan budaya keselamatan.',
             'Menyajikan profil dan pengendalian risiko rumah sakit, termasuk hasil FMEA.', 'Menganalisis keterkaitan antarkomponen dan menyampaikan rekomendasi kepada Direktur.'], 'nomor'),
         ldJudul('C. Ruang Lingkup dan Metode', 2),
-        ...ldParagraf(`Periode laporan ${P.label} (${P.awal} s.d. ${P.akhir}). Data diambil dari Sistem Informasi PMKP pada ${new Date(snap.disusun).toLocaleString('id-ID')}: capaian indikator dihitung oleh mesin rumus database dari data harian unit (atau arsip tutup tahun), laporan insiden (IKP dan KPC) beserta hasil investigasi, hasil survei budaya keselamatan, register risiko, profil risiko rumah sakit, dan proyek FMEA. Capaian periode dihitung dari total numerator dibagi total denominator seluruh bulan dalam periode (untuk indeks kepuasan dipakai rerata). Sebagai pembanding digunakan ${snap.pembanding.sebelumnya.label} dan ${snap.pembanding.tahunLalu.label}.
+        ...ldParagraf(`Periode laporan ${P.label} (${P.awal} s.d. ${P.akhir}). Data diambil dari Sistem Informasi PMKP pada ${new Date(snap.disusun).toLocaleString('id-ID')}: capaian indikator dihitung oleh mesin rumus database dari data harian unit (atau arsip tutup tahun), laporan insiden (IKP dan KPC) beserta hasil investigasi, hasil survei budaya keselamatan, register risiko, profil risiko rumah sakit, dan proyek FMEA. Capaian periode dihitung dari total numerator dibagi total denominator seluruh bulan dalam periode (untuk indeks kepuasan dipakai rerata). Sebagai pembanding digunakan ${snap.pembanding.sebelumnya.label} dan ${snap.pembanding.tahunLalu.label}.${ldMetodeBanding(snap.pembandingInm)}
 
 Pembahasan per komponen dan pembahasan terintegrasi disusun dengan bantuan analis kecerdasan buatan (AI) berdasarkan data agregat tanpa identitas pasien, kemudian diperiksa kesesuaian angkanya dan disunting oleh Komite Mutu.`)];
 

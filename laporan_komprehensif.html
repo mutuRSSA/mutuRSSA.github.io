@@ -58,6 +58,16 @@
                         <button class="btn btn-success fw-bold btn-edit" id="btnKompilasi" onclick="kompilasi()"><i class="fas fa-database me-1"></i> Kompilasi data</button>
                     </div>
                     <div class="bg-dark rounded p-2 mb-3 d-none" id="terminalBox"><div id="terminalLog" class="text-success font-monospace"></div></div>
+                    <div class="border rounded p-2 mb-3 small" id="kotakPembanding">
+                        <div class="d-flex justify-content-between flex-wrap gap-2 align-items-center">
+                            <div><b><i class="fas fa-hospital me-1"></i> RS setara untuk grafik INM</b> <span class="text-muted">(sumber: keslan.kemkes.go.id/inm)</span></div>
+                            <div class="d-flex gap-2 flex-wrap">
+                                <button class="btn btn-sm btn-outline-secondary" onclick="tempelPembanding()"><i class="fas fa-paste me-1"></i> Tempel manual</button>
+                                <button class="btn btn-sm btn-outline-primary fw-bold" id="btnPembanding" onclick="ambilPembanding()"><i class="fas fa-cloud-download-alt me-1"></i> Ambil data Kemenkes</button>
+                            </div>
+                        </div>
+                        <div id="statusPembanding" class="mt-1 text-muted"></div>
+                    </div>
                     <div id="isiData"><div class="text-muted small">Laporan belum dikompilasi.</div></div>
                 </div>
                 <!-- TAB 2 -->
@@ -135,9 +145,10 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@9.6.1/dist/index.iife.js"></script>
     <script src="engine_mutu.js?v=20261009b"></script>
-    <script src="laporan_data.js?v=20261214c"></script>
-    <script src="laporan_grafik.js?v=20261001"></script>
-    <script src="laporan_docx.js?v=20261214b"></script>
+    <script src="pembanding_inm.js?v=20261229"></script>
+    <script src="laporan_data.js?v=20261229"></script>
+    <script src="laporan_grafik.js?v=20261229"></script>
+    <script src="laporan_docx.js?v=20261229b"></script>
     <script>
         const BAGIAN = [
             { k: 'eksekutif', judul: 'Ringkasan Eksekutif', poin: 'Sorotan utama (satu per baris)', rek: false },
@@ -209,8 +220,59 @@
                 tlIni = t.data || []; tlLama = l.data || [];
             }
             document.getElementById('wadahUtama').classList.remove('d-none');
-            gambarInfo(); gambarData(); gambarBagian(); gambarUnit(); gambarSetuju();
+            gambarInfo(); gambarData(); gambarBagian(); gambarUnit(); gambarSetuju(); gambarPembanding();
         }
+
+        // =============================================================
+        // RS SETARA (grafik INM) — data publik Kemenkes
+        // =============================================================
+        async function gambarPembanding() {
+            const el = document.getElementById('statusPembanding'), tahun = lap.tahun, P = lapPeriode(lap.jenis, lap.nomor, tahun);
+            try {
+                const rs = await piDaftarRs();
+                const { data, error } = await supabaseClient.from('inm_pembanding').select('id_rs, bulan, diambil_pada').eq('tahun', tahun).eq('kode', 'kebersihan_tangan');
+                if (error) throw new Error(error.message);
+                if (lap.tahun !== tahun) return;
+                el.innerHTML = rs.map(r => {
+                    const x = data.filter(d => d.id_rs === r.id), ada = P.bulan.filter(b => x.some(d => d.bulan === b));
+                    const lengkap = ada.length === P.bulan.length;
+                    return `<div><i class="fas ${lengkap ? 'fa-check-circle text-success' : 'fa-exclamation-triangle text-warning'} me-1"></i><b>${esc(r.nama_tampil)}</b>: ${ada.length ? ada.map(b => LAP_BULAN[b - 1].slice(0, 3)).join(', ') : 'belum ada data periode ini'}${x.length ? ` · diambil ${tgl(x.map(d => d.diambil_pada).sort().pop())}` : ''}</div>`;
+                }).join('') || 'Belum ada RS pembanding.';
+            } catch (e) { el.innerHTML = `<span class="text-danger">Data pembanding tidak dapat dibaca (${esc(e.message)}). Jalankan migrasi 20261229090000_pembanding_inm.sql.</span>`; }
+        }
+        const pesanKompilasi = () => bisaUbah() ? 'Klik <b>Kompilasi data</b> agar masuk ke grafik laporan.' : 'Laporan ini terkunci, jadi grafiknya tidak berubah.';
+        window.ambilPembanding = async function() {
+            const btn = document.getElementById('btnPembanding'), tahun = lap.tahun; btn.disabled = true;
+            const el = document.getElementById('statusPembanding'), ok = [], gagal = [];
+            try {
+                const rs = await piDaftarRs();
+                for (const r of rs) {
+                    el.textContent = `Mengambil ${r.nama_tampil} tahun ${tahun}...`;
+                    try { const n = await piAmbilOtomatis(r, tahun); n ? ok.push(`${r.nama_tampil}: ${n} bulan`) : gagal.push(`${r.nama_tampil}: tidak ada data tahun ${tahun}`); }
+                    catch (e) { gagal.push(`${r.nama_tampil}: ${e.message}`); }
+                    await tunda(1500);   // jeda agar tidak membebani situs
+                }
+            } catch (e) { gagal.push(e.message); }
+            btn.disabled = false; await gambarPembanding();
+            Swal.fire(gagal.length ? 'Belum semua terambil' : 'Data terambil', [...ok, ...gagal].map(esc).join('<br>') + (ok.length ? `<br><br>${pesanKompilasi()}` : '') + (gagal.length ? '<br><br>Bila terus gagal, gunakan <b>Tempel manual</b>.' : ''), gagal.length ? 'warning' : 'success');
+        };
+        window.tempelPembanding = async function() {
+            let rs; try { rs = await piDaftarRs(); } catch (e) { Swal.fire('Gagal', esc(e.message), 'error'); return; }
+            const tahun = lap.tahun;
+            const tautan = rs.map(r => `<li><a href="${PI_SITUS}?${new URLSearchParams({ tahun, search: r.kata_kunci })}" target="_blank" rel="noopener">${esc(r.nama_tampil)} ${tahun}</a></li>`).join('');
+            const t = await Swal.fire({ title: 'Tempel data Kemenkes', width: 640, input: 'textarea', inputPlaceholder: 'Tempel di sini (Ctrl+V)', showCancelButton: true, confirmButtonText: 'Simpan', cancelButtonText: 'Batal',
+                html: `<div class="text-start small">Buka halaman RS, tekan <b>Ctrl+A</b> lalu <b>Ctrl+C</b>, kemudian tempel di bawah. Lakukan satu per satu.<ul class="mb-0">${tautan}</ul></div>`,
+                preConfirm: v => {
+                    try {
+                        const rows = piBarisSimpan(piUraiTeks(v), rs, 'tempel', new Date().toISOString());
+                        if (!rows.length) throw new Error('Baris data RS pembanding tidak ditemukan pada teks yang ditempel.');
+                        return rows;
+                    } catch (e) { Swal.showValidationMessage(esc(e.message)); return false; }
+                } });
+            if (!t.isConfirmed) return;
+            try { const n = await piSimpan(t.value); await gambarPembanding(); Swal.fire('Tersimpan', `${n} bulan data tersimpan. ${pesanKompilasi()}`, 'success'); }
+            catch (e) { Swal.fire('Gagal', esc(e.message), 'error'); }
+        };
 
         function gambarInfo() {
             const P = lapPeriode(lap.jenis, lap.nomor, lap.tahun);
