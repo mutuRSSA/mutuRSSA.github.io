@@ -270,39 +270,34 @@
                             </ul>
 
                             <div class="sub-chapter">2. Form Builder & Kamus Indikator</div>
-                            <p>Form Builder membuat formulir isian harian. Setiap kolom punya nomor urut <code class="code-inline text-primary">[0]</code>, <code class="code-inline text-primary">[1]</code>, dst. yang dipakai dalam rumus.</p>
-                            <p><strong>Cara Menulis Rumus Perhitungan di Form Builder:</strong></p>
-                            <p>Jika ada kolom yang nilainya ingin otomatis dihitung oleh sistem (misal kolom Skor Akhir), ubah tipe kolomnya menjadi <span class="badge bg-danger">Readonly (Terkunci)</span>, lalu ketik rumusnya di kotak merah. <br>
-                            <strong class="text-danger">ATURAN EMAS:</strong> <strong>JANGAN</strong> memakai awalan sama dengan (=). Cukup sebutkan nomor kolomnya.</p>
-                            
+                            <p>Form Builder membuat formulir isian harian. Kolom yang nilainya ingin dihitung otomatis cukup disusun lewat pilihan, tanpa mengetik rumus.</p>
+                            <p><strong>Cara membuat kolom yang dihitung otomatis:</strong></p>
+                            <ol>
+                                <li>Ubah <em>Tipe Data</em> kolom menjadi <span class="badge bg-danger">READONLY (dihitung otomatis)</span>. Panel rumus terbuka.</li>
+                                <li>Pilih apa yang ingin dihitung, lalu pilih kolom-kolomnya berdasarkan nama.</li>
+                                <li>Baca kalimat penjelasan di atas panel, lalu cek hasilnya di <strong>Coba dengan contoh isian</strong>.</li>
+                                <li>Klik <strong>Selesai</strong>, lalu simpan formulir. Rumus yang belum lengkap tidak bisa disimpan.</li>
+                            </ol>
                             <table class="table table-bordered table-sm mt-2" style="font-size: 0.85rem;">
-                                <thead class="table-light">
-                                    <tr><th>Tujuan Rumus</th><th>Contoh Logika</th><th>Cara Ketik Rumus di Aplikasi</th></tr>
-                                </thead>
+                                <thead class="table-light"><tr><th>Pilihan</th><th>Contoh pemakaian</th></tr></thead>
                                 <tbody>
-                                    <tr>
-                                        <td><strong>Menjumlahkan Angka</strong></td>
-                                        <td>Jumlahkan uang di Kolom [0] dan Kolom [1]</td>
-                                        <td><code class="code-inline fw-bold text-danger">[0]+[1]</code></td>
-                                    </tr>
-                                    <tr>
-                                        <td><strong>Menghitung Menit Tunggu</strong></td>
-                                        <td>Pasien Masuk di Kolom [0]. Pasien Dilayani di Kolom [1].</td>
-                                        <td><code class="code-inline fw-bold text-danger">IF(OR([0]="", [1]=""), 0, ([1]-[0])*1440)</code></td>
-                                    </tr>
-                                    <tr>
-                                        <td><strong>Skor dari Centang (Checkbox)</strong></td>
-                                        <td>Kolom [0] itu Checkbox. Jika dicentang "Ya", beri nilai 1, kalau tidak beri nilai 0.</td>
-                                        <td><code class="code-inline fw-bold text-danger">IF([0]="Ya", 1, 0)</code></td>
-                                    </tr>
-                                    <tr>
-                                        <td><strong>Skor Disiplin (Banyak Checkbox)</strong></td>
-                                        <td>Dapat nilai 1 JIKA Kolom [0], Kolom [1], DAN Kolom [2] ketiganya dicentang "Ya".</td>
-                                        <td><code class="code-inline fw-bold text-danger">IF(AND([0]="Ya", [1]="Ya", [2]="Ya"), 1, 0)</code></td>
-                                    </tr>
+                                    <tr><td><strong>Selisih waktu</strong></td><td>Jam datang sampai jam dilayani. Bila tanggal dan jam di kolom terpisah, pilih tanggalnya lalu jamnya.</td></tr>
+                                    <tr><td><strong>Jika &hellip; maka &hellip;</strong></td><td>Jika waktu tanggap paling banyak 60, hasilnya "Ya"; selain itu "Tidak". Syarat dan kemungkinan bisa ditambah.</td></tr>
+                                    <tr><td><strong>Hitung jawaban</strong></td><td>Berapa langkah dijawab "Ya", persentasenya, atau nilai 1 bila semuanya "Ya".</td></tr>
+                                    <tr><td><strong>Persentase</strong></td><td>Jumlah patuh &divide; jumlah sampel.</td></tr>
+                                    <tr><td><strong>Total atau rata-rata</strong></td><td>Total, rata-rata, nilai terbesar, atau nilai terkecil dari beberapa kolom.</td></tr>
+                                    <tr><td><strong>Hitungan bebas</strong></td><td>Tambah, kurang, kali, bagi, termasuk hitungan dalam kurung.</td></tr>
+                                    <tr><td><strong>Ambil jam / tanggal</strong></td><td>Menampilkan jamnya saja dari kolom tanggal-jam.</td></tr>
                                 </tbody>
                             </table>
-                            <p class="text-muted" style="font-size:0.8rem;"><i>*Rumus di atas akan menghitung nilai baris demi baris, sama persis seperti cara kerja Excel.</i></p>
+                            <ul>
+                                <li><strong>Pratinjau di Input Mutu</strong> di samping kolom menampilkan formulir seperti yang dilihat petugas, langsung berubah saat kolom diatur. Ada tampilan Form Tunggal dan Tabel Excel. Pilih unit di <em>Dilihat oleh</em> untuk melihat kolom yang terkunci. Isian di pratinjau hanya contoh dan tidak disimpan.</li>
+                                <li><strong>Bila isian belum lengkap</strong> mengatur hasil saat petugas belum mengisi semua kolom: dikosongkan, diisi 0, atau tetap dihitung.</li>
+                                <li><strong>Formulir lama:</strong> klik <em>Ubah rumus</em>. Rumus yang susunannya belum tersedia sebagai pilihan tetap berjalan dan tampil sebagai teks.</li>
+                                <li><strong>Ketik rumus sendiri</strong> tersedia untuk yang terbiasa dengan Excel. Kolom ditulis dengan nomornya, misalnya <code class="code-inline text-primary">[1]/[2]*100</code>, tanpa awalan sama dengan (=).</li>
+                                <li>Tanda <span class="badge bg-warning text-dark">Perlu disimpan ulang</span> berarti ada tanda baca yang rusak di formulir itu. Klik <em>Atur</em>, periksa rumusnya, lalu simpan.</li>
+                            </ul>
+                            <p class="text-muted" style="font-size:0.8rem;"><i>Rumus kolom menghitung satu baris isian. Total sebulan atau data dari formulir lain (misalnya untuk denominator) diatur di Kamus Indikator, di bawah ini.</i></p>
 
                             <div class="sub-chapter mt-4">Kamus Indikator (Bikin "Kalkulator Raksasa" Perekap Bulan)</div>
                             <p>Buku tulis (Form Builder) sudah dibuat, sekarang kita buat "Kalkulator Rekapnya" (Visual Builder) untuk menghitung total Numerator dan Denominator di akhir bulan.</p>
@@ -317,6 +312,7 @@
                                             <li>Untuk mencari <strong>Numerator (Kinerja)</strong>: Pilih <strong>"Hitung Jika Sesuai Syarat (Count If)"</strong>. Lalu atur syaratnya. <br>
                                             <em>Misal: Hitung baris tersebut jika pada "Kolom Status Cuci Tangan" isinya sama dengan (==) kata "Ya".</em></li>
                                             <li>Pilihan ketiga ada <strong>Jumlahkan Nilai (Sum)</strong>: Ini dipakai kalau Anda ingin menjumlah total angka (Misal: Menjumlahkan total Rupiah atau total Menit di bulan itu).</li>
+                                            <li><strong>Data dari formulir lain:</strong> pada pilihan <em>dari</em>, ganti "Formulir ini" dengan formulir lain. Datanya diambil dari unit dan bulan yang sama. Gunakan formulir yang selalu diisi sebagai formulir utama indikator, karena bulan tanpa data di formulir utama tidak ditampilkan.</li>
                                         </ul>
                                     </li>
                                     <li>Klik Simpan. Seketika itu juga, Dasbor Grafik akan otomatis menghitung N dan D tersebut! Sangat mudah!</li>
@@ -356,8 +352,9 @@
                             <div class="sub-chapter">7. Laporan terintegrasi (triwulan, semester, tahunan)</div>
                             <ol>
                                 <li>Buka <strong>Laporan Terintegrasi (AI)</strong>, pilih jenis, periode, dan tahun, lalu klik <strong>Buka</strong>.</li>
-                                <li><strong>RS setara untuk grafik INM:</strong> klik <strong>Ambil data Kemenkes</strong> sebelum kompilasi. Capaian bulanan RS Rachma Husada dan RSUD Nyi Ageng Serang diambil dari situs Kemenkes (keslan.kemkes.go.id/inm) dan tampil bersama capaian RS di grafik tiap INM. Bila pengambilan otomatis gagal, gunakan <strong>Tempel manual</strong>. Nilai 0 di situs dianggap tidak ada data, kecuali Penundaan Operasi Elektif.</li>
+                                <li><strong>RS setara untuk grafik INM:</strong> klik <strong>Ambil data Kemenkes</strong> sebelum kompilasi. Capaian bulanan RS Rachma Husada dan RSUD Nyi Ageng Serang diambil dari situs Kemenkes (keslan.kemkes.go.id/inm) dan tampil bersama capaian RS di grafik tiap INM, di laporan triwulan, semester, maupun tahunan. Bila data periode laporan belum terbit di Kemenkes, perbandingan memakai periode sebelumnya dan keterangannya tertulis di bawah grafik. Bila pengambilan otomatis gagal, gunakan <strong>Tempel manual</strong>. Nilai 0 di situs dianggap tidak ada data, kecuali Penundaan Operasi Elektif.</li>
                                 <li><strong>Kesiapan & Data:</strong> klik <strong>Kompilasi data</strong>. Angka disimpan sebagai snapshot (tidak berubah walau data harian dikoreksi, sampai dikompilasi ulang). Perhatikan daftar kesiapan: kunci periode, kepatuhan pelaporan, validasi, insiden & risiko yang belum diverifikasi.</li>
+                                <li><strong>Efisiensi Biaya (hanya laporan tahunan):</strong> pilih satu proyek prioritas perbaikan, isi periode, jumlah layanan, serta pemakaian sumber daya sebelum dan sesudah perbaikan. Harga tanpa data riil boleh memakai asumsi, tetapi dasarnya wajib ditulis. Setelah disimpan, hasilnya masuk ke laporan sebagai Bab V.</li>
                                 <li><strong>Pembahasan:</strong> klik <strong>Susun semua dengan AI</strong>. AI membahas mutu, keselamatan pasien, budaya, dan risiko/FMEA satu per satu, lalu menyusun pembahasan terintegrasi, rekomendasi strategis, dan ringkasan eksekutif. Hanya angka agregat yang dikirim ke AI. Angka yang tidak ditemukan di data ditandai kuning; sunting teksnya lalu <strong>Simpan pembahasan</strong>. Tanpa AI, gunakan <strong>Isi otomatis tanpa AI</strong>.</li>
                                 <li><strong>Umpan Balik Unit:</strong> isi otomatis atau susun saran dengan AI, sunting per unit, lalu simpan. Tersedia Word per unit atau semua unit.</li>
                                 <li><strong>Persetujuan & Unduh:</strong> unduh <strong>Laporan untuk Direksi (.docx)</strong>, lalu <strong>Ajukan ke Direktur</strong>. Setelah Direktur menandatangani lembar disposisi, masukkan isi disposisinya dan klik <strong>Tandai disetujui</strong>. Tambahkan butir tindak lanjut; butir ini dipantau di laporan periode berikutnya.</li>

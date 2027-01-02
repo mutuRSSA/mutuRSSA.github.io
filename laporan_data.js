@@ -193,10 +193,19 @@ async function lapKumpulkanSumber(p, log = () => {}) {
     // RS setara untuk grafik INM (data publik Kemenkes; diperbarui lewat tombol di tab Kesiapan & Data)
     log('Membaca data INM rumah sakit pembanding...');
     const rsPembanding = await lapAmbilOpsional('RS pembanding', () => supabaseClient.from('rs_pembanding').select('*').eq('aktif', true).order('urut').order('id'), catatan);
-    const inmPembanding = rsPembanding.length ? await lapAmbilOpsional('INM pembanding', () => supabaseClient.from('inm_pembanding').select('*')
-        .eq('tahun', p.tahun).in('bulan', p.bulan).order('id_rs').order('bulan').order('kode'), catatan) : [];
+    const ambilInm = q => rsPembanding.length ? lapAmbilOpsional('INM pembanding', () => supabaseClient.from('inm_pembanding').select('*')
+        .eq('tahun', q.tahun).in('bulan', q.bulan).order('id_rs').order('bulan').order('kode'), catatan) : [];
+    let inmPembanding = await ambilInm(p), periodeInm = p;
+    // Situs Kemenkes terbit belakangan: bila periode ini belum ada sama sekali, pakai periode sebelumnya (bulan yang sama untuk semua RS)
+    if (!inmPembanding.some(r => lapAngka(r.nilai) !== null)) {
+        const lama = await ambilInm(ps);
+        if (lama.some(r => lapAngka(r.nilai) !== null)) { inmPembanding = lama; periodeInm = ps; }
+    }
 
-    return { p, ps, pl, master, unit, formulir, rsPembanding, inmPembanding, pdsa, capKini, capSebelum, capTahunLalu, kepatuhan, kunci, validasi,
+    // Analisis efisiensi: hanya laporan tahunan, satu proyek prioritas per tahun
+    const efisiensi = p.jenis === 'tahunan' ? (await lapAmbilOpsional('Analisis efisiensi', () => supabaseClient.from('analisis_efisiensi').select('*').eq('tahun', p.tahun).order('id'), catatan))[0] || null : null;
+
+    return { p, ps, pl, master, unit, formulir, efisiensi, rsPembanding, inmPembanding, periodeInm, pdsa, capKini, capSebelum, capTahunLalu, kepatuhan, kunci, validasi,
              insiden, insidenSebelum, insidenTahunLalu, tindakLanjutInsiden, periodeSurvei, surveiDipakai, stafSurvei, jawabanSurvei,
              risiko, tindakanRisiko, reviewRisiko, profil, sk, fmea, supervisi, temuanSupervisi, supervisiPmkp, temuanPmkp, laporanLain, tindakLanjutLaporan, catatan, hariIni: lapHariIni() };
 }
@@ -233,6 +242,7 @@ function lapSusunSnapshot(S) {
         mutu, pembandingInm, insiden, budaya, risiko, fmea, tindakLanjut,
         catatan: S.catatan || []
     };
+    if (p.jenis === 'tahunan') snap.efisiensi = efSusun(S.efisiensi);
     snap.tema = lapSusunTema(snap, S);
     snap.unit = lapSusunUnit(snap, S);
     snap.kesiapan = lapCekKesiapan(snap, S);
@@ -260,9 +270,11 @@ function lapSusunPembandingInm(S, indikator) {
     const rs = S.rsPembanding || [], rows = S.inmPembanding || [];
     if (!rs.length) return null;
     const catat = t => (S.catatan = S.catatan || []).push(t);
+    const q = S.periodeInm || S.p, lama = q.label !== S.p.label;
+    if (lama) catat(`Data INM RS setara untuk ${S.p.label} belum ada; laporan memakai perbandingan ${q.label}. Bila data baru sudah terbit, klik "Ambil data Kemenkes" lalu kompilasi ulang.`);
     const terisi = new Set(rows.filter(r => lapAngka(r.nilai) !== null).map(r => `${r.id_rs}|${r.bulan}`));
     rs.forEach(r => {
-        const kosong = S.p.bulan.filter(b => !terisi.has(`${r.id}|${b}`));
+        const kosong = q.bulan.filter(b => !terisi.has(`${r.id}|${b}`));
         if (kosong.length) catat(`Data INM ${r.nama_tampil} belum ada untuk ${kosong.map(b => LAP_BULAN[b - 1]).join(', ')}. Klik "Ambil data Kemenkes" lalu kompilasi ulang.`);
     });
     if (!terisi.size) return null;
@@ -279,6 +291,7 @@ function lapSusunPembandingInm(S, indikator) {
     });
     if (tanpa.length) catat(`INM tanpa pembanding (nama atau satuan tidak cocok dengan data Kemenkes): ${tanpa.join('; ')}.`);
     return { rs: rs.map(r => ({ id: r.id, nama: r.nama_tampil })), nilai, kodeInd,
+             periode: { label: q.label, bulan: q.bulan, namaBulan: q.namaBulan }, periodeLama: lama,
              diambil: rows.map(r => String(r.diambil_pada || '')).sort().pop() || null };
 }
 
@@ -331,14 +344,18 @@ function lapSusunMutu(S) {
         const satuan = prof.satuan || '';
         const targetDari = rows => { const t = rows.map(r => lapAngka(r.target)).filter(x => x !== null); return t.length ? t[t.length - 1] : lapAngka(prof.target); };
         const arahDari = rows => (rows.find(r => r.arah_target) || {}).arah_target || prof.arah_target || '';
-        const susun = (rows, unit) => {
+        const perBulan = (rows, daftar) => {
             const bulan = {};
-            p.bulan.forEach(b => {
+            daftar.forEach(b => {
                 const rb = rows.filter(r => Number(r.bulan) === b);
                 const v = lapNilaiKelompok(rb, satuan, rataRata);
                 const t = targetDari(rb.length ? rb : rows);
                 bulan[b] = v.c === null ? null : { c: v.c, n: v.n, d: v.d, t, ok: lapTercapai(v.c, t, arahDari(rows)) };
             });
+            return bulan;
+        };
+        const susun = (rows, unit) => {
+            const bulan = perBulan(rows, p.bulan);
             const per = lapNilaiKelompok(rows, satuan, rataRata);
             const target = targetDari(rows.slice().sort((a, b) => a.bulan - b.bulan));
             const arah = arahDari(rows);
@@ -367,7 +384,9 @@ function lapSusunMutu(S) {
             const seb = banding(rowsSeb), ly = banding(rowsLalu);
             indikator.push({ ...dasar, unit: 'RS', ...r, sebelumnya: seb, tahunLalu: ly, tren: arahTren(r.nilai, seb, r.arah),
                              jumlahUnit: unitList.length, pdsa: r.tercapai === false || r.beruntun ? statusPdsa(pdsaUntuk(prof, null)) : null,
-                             tidakLapor: !rowsKini.length });
+                             tidakLapor: !rowsKini.length,
+                             // capaian bulanan periode sebelumnya, hanya bila perbandingan RS setara memakai periode itu
+                             ...(jenis === 'INM' && S.periodeInm && S.periodeInm.label !== p.label ? { bulanLama: perBulan(rowsSeb, S.ps.bulan) } : {}) });
         }
     });
 
@@ -796,6 +815,7 @@ function lapCekKesiapan(snap, S) {
     tambah('Investigasi tepat waktu', !snap.insiden.lewatBatas, snap.insiden.lewatBatas ? `${snap.insiden.lewatBatas} investigasi melewati batas waktu.` : 'Tidak ada investigasi yang melewati batas.');
     tambah('Risiko sudah diverifikasi', !snap.risiko.menungguVerifikasi, snap.risiko.menungguVerifikasi ? `${snap.risiko.menungguVerifikasi} risiko menunggu verifikasi Komite.` : 'Tidak ada antrean verifikasi risiko.');
     tambah('Data survei budaya', snap.budaya.ada && snap.budaya.jenis === 'periode', !snap.budaya.ada ? 'Belum ada periode survei.' : snap.budaya.jenis === 'periode' ? `${snap.budaya.utama.nama}: ${snap.budaya.utama.responden} responden.` : `Tidak ada survei pada periode ini; dipakai hasil terakhir (${snap.budaya.utama.nama}).`);
+    if (snap.efisiensi) cek.push(efKesiapan(snap.efisiensi));
     (S.catatan || []).forEach(c => tambah('Sumber data', false, c));
     return cek;
 }
@@ -957,7 +977,8 @@ function lapKonteksAI(tugas, snap, hasilAI = {}, unit = null) {
         indikator: m.ringkasan.total, per_kategori: Object.fromEntries(Object.entries(m.ringkasan).filter(([k]) => k !== 'total')),
         insiden: { total: ins.total, jenis: ins.jenis, grading_ikp: ins.grading, merah_kuning: ins.grading.Merah + ins.grading.Kuning }, risiko_terbuka: r.jumlah, risiko_per_tingkat: r.perTingkat,
         profil_risiko: r.profil.jumlah, fmea: f.jumlah, survei: b.ada ? { nama: b.utama.nama, responden: b.utama.responden, budaya: b.utama.budaya } : null,
-        kepatuhan_pelaporan_persen: m.kepatuhan.persen
+        kepatuhan_pelaporan_persen: m.kepatuhan.persen,
+        ...(snap.efisiensi && efUntukAI(snap.efisiensi) ? { analisis_efisiensi: efUntukAI(snap.efisiensi) } : {})
     };
     switch (tugas) {
         case 'mutu': {

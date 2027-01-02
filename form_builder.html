@@ -90,9 +90,10 @@
             <div class="modal-content border-0 shadow-lg">
                 <div class="modal-header bg-dark text-white p-4">
                     <h5 class="modal-title fw-bold" id="titleFormBuilder"><i class="fas fa-hammer me-2 text-info"></i> Arsitektur Kompilator Formulir</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn btn-sm btn-outline-light ms-auto me-3" id="btnPratinjau" onclick="aturPratinjau(!document.getElementById('pfTata').classList.contains('pf-berdua'), true)"></button>
+                    <button type="button" class="btn-close btn-close-white ms-0" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body bg-light p-4">
+                <div class="modal-body bg-light p-4"><div id="pfTata" class="pf-berdua"><div>
                     
                     <div class="bg-white p-4 rounded-3 shadow-sm mb-4">
                         <h6 class="fw-bold border-bottom pb-2 mb-3"><i class="fas fa-sliders-h me-2"></i> Parameter Utama</h6>
@@ -116,7 +117,7 @@
                     <div class="bg-white p-4 rounded-3 shadow-sm">
                         <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
                             <h6 class="fw-bold mb-0"><i class="fas fa-table me-2"></i> Pemetaan Kolom Handsontable</h6>
-                            <button class="btn btn-sm btn-outline-primary fw-bold rounded-pill shadow-sm" onclick="tambahBarisKolomBuilder(null)">
+                            <button class="btn btn-sm btn-outline-primary fw-bold rounded-pill shadow-sm" onclick="tambahBarisKolomBuilder(null); rkRenderSemua(document.getElementById('containerKolomRows'))">
                                 <i class="fas fa-plus me-1"></i> Sisipkan Kolom Baru
                             </button>
                         </div>
@@ -125,7 +126,7 @@
                         </div>
                     </div>
 
-                </div>
+                </div><div id="pratinjauFormulir"></div></div></div>
                 <div class="modal-footer bg-white p-4 border-top">
                     <button type="button" class="btn btn-secondary px-4 rounded-pill" data-bs-dismiss="modal">Batal</button>
                     <button type="button" class="btn btn-danger text-white fw-bold px-4 rounded-pill d-none" id="btnHapusForm" onclick="hapusSeluruhFormulir()">
@@ -146,6 +147,9 @@
     <script src="engine_mutu.js?v=20261009b"></script>
     <script src="auth.js?v=20261214"></script>
     <script src="components.js?v=20261214d"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hyperformula@3.4.0/dist/hyperformula.full.min.js"></script>
+    <script src="rumus_kolom_builder.js?v=20270102b"></script>
+    <script src="pratinjau_formulir.js?v=20270102"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
     <script>
@@ -208,7 +212,7 @@
                 tbody.innerHTML += `
                     <tr>
                         <td class="text-center fw-bold">${index + 1}</td>
-                        <td class="fw-bold text-dark fs-6"><code>${esc(item.id_form)}</code><br><small class="text-muted fw-normal">${esc(kolomArray.length)} Kolom</small></td>
+                        <td class="fw-bold text-dark fs-6"><code>${esc(item.id_form)}</code><br><small class="text-muted fw-normal">${esc(kolomArray.length)} Kolom</small>${kolomArray.some(k => [k.judul, k.opsi, k.formula].some(t => POLA_KODE_HTML.test(t || ''))) ? '<br><span class="badge bg-warning text-dark mt-1" title="Ada tanda baca yang rusak tersimpan (mis. &amp;quot;), sehingga rumus bisa gagal. Klik Atur lalu simpan: tandanya dipulihkan otomatis."><i class="fas fa-exclamation-triangle me-1"></i>Perlu disimpan ulang</span>' : ''}</td>
                         <td><div class="d-flex flex-wrap">${kolomBadges}</div></td>
                         <td class="text-center">
                             <button class="btn btn-sm btn-outline-info fw-bold shadow-sm px-3" onclick="bukaModalFormBuilder(${index})">
@@ -223,9 +227,13 @@
             document.getElementById('tableContainer').classList.remove('d-none');
         }
 
-        function escapeHTML(str) {
-            if (!str) return "";
-            return str.toString().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        // Kode HTML yang terlanjur tersimpan karena escape ganda (&quot; &lt; &amp;quot; ...) dikembalikan ke tanda aslinya
+        const POLA_KODE_HTML = /&(?:amp;)*(?:quot|lt|gt|#0?39|#96|amp);/;
+        function pulihkanTeks(t) {
+            t = String(t ?? '');
+            for (let n = 0; n < 20 && POLA_KODE_HTML.test(t); n++)
+                t = t.replace(/&(quot|lt|gt|#0?39|#96|amp);/g, (m, k) => ({ quot: '"', lt: '<', gt: '>', amp: '&', '#96': '`' })[k] || "'");
+            return t;
         }
 
         // Tipe dari builder Google Sheet lama -> nama tipe aplikasi
@@ -246,22 +254,19 @@
             const container = document.getElementById('containerKolomRows');
             const randId = 'row_' + Math.random().toString(36).substring(2, 9);
 
-            let judul = data ? escapeHTML(data.judul) : '';
+            // Teks asli; di-escape satu kali saja lewat esc() di HTML. (Dulu dua kali: " berubah menjadi &quot; setiap disimpan.)
+            let judul = data ? pulihkanTeks(data.judul) : '';
             let tipe = data ? (ALIAS_TIPE[data.tipe] || data.tipe || 'text') : 'text';
-            let opsi = data ? escapeHTML(data.opsi) : '';
+            let opsi = data ? pulihkanTeks(data.opsi) : '';
             let lebar = data ? data.lebar : '';
-            let formula = data ? escapeHTML(data.formula) : ''; 
+            let formula = data ? pulihkanTeks(data.formula) : '';
             let akses = data ? data.akses : 'ALL';
             const formatHasil = data && data.format ? String(data.format) : '';
-            const opsiFormat = [['', 'Angka / teks apa adanya'], ['jam_hm', 'Jam (HH:MM)'], ['jam_hms', 'Jam (HH:MM:SS)'],
-                ['tanggal', 'Tanggal (DD/MM/YYYY)'], ['tanggal_jam', 'Tanggal & jam'],
-                ['durasi_hm', 'Durasi dari menit (jj:mm)'], ['durasi_hms', 'Durasi dari menit (jj:mm:dd)']]
-                .map(([v, t]) => `<option value="${v}" ${formatHasil === v ? 'selected' : ''}>${t}</option>`).join('');
 
             let selectTypes = ['text', 'number', 'dropdown', 'checkbox', 'calendar', 'time', 'durasi_hm', 'durasi_hms', 'durasi_ms', 'readonly'];
             if (!selectTypes.includes(tipe)) selectTypes.push(tipe);
             const sembunyi = !!(data && data.sembunyi);
-            let optionsHTML = selectTypes.map(t => `<option value="${t}" ${tipe === t ? 'selected' : ''}>${t.toUpperCase()}</option>`).join('');
+            let optionsHTML = selectTypes.map(t => `<option value="${t}" ${tipe === t ? 'selected' : ''}>${t === 'readonly' ? 'READONLY (dihitung otomatis)' : t.toUpperCase()}</option>`).join('');
 
 
             let html = `
@@ -319,16 +324,9 @@
                             <input type="text" class="form-control form-control-sm fb-col-opsi border-info" value="${esc(opsi)}" placeholder="Pisahkan dengan koma. Contoh: Ya, Tidak, N/A">
                         </div>
                         ${tipe !== 'readonly' && formula ? `<div class="col-md-12 fb-rumus-lama"><div class="small text-warning-emphasis bg-warning-subtle border border-warning rounded px-2 py-1">
-                            <i class="fas fa-exclamation-triangle me-1"></i>Kolom ini menyimpan rumus lama <code>${formula}</code> yang <b>diabaikan</b> karena tipenya bukan READONLY, sehingga petugas tetap bisa mengisi.
+                            <i class="fas fa-exclamation-triangle me-1"></i>Kolom ini menyimpan rumus lama <code>${esc(formula)}</code> yang <b>diabaikan</b> karena tipenya bukan READONLY, sehingga petugas tetap bisa mengisi.
                             Rumus ini dihapus saat formulir disimpan. Pilih tipe READONLY bila kolom memang dihitung otomatis.</div></div>` : ''}
-                        <div class="col-md-8 fb-dep-formula" style="display: ${tipe === 'readonly' ? 'block' : 'none'};">
-                            <label class="form-label-sm text-danger">Formula Math Excel (Otomatis)</label>
-                            <input type="text" class="form-control form-control-sm fb-col-formula border-danger" value="${esc(formula)}" placeholder="Gunakan indeks [x]. Contoh: [1]/[2]*100">
-                        </div>
-                        <div class="col-md-4 fb-dep-formula" style="display: ${tipe === 'readonly' ? 'block' : 'none'};">
-                            <label class="form-label-sm text-danger">Format hasil</label>
-                            <select class="form-select form-select-sm fb-col-format border-danger" title="Jam/tanggal: hasil berupa tanggal-jam, mis. [3]. Durasi: hasil dalam MENIT, mis. ([4]-[3])*1440 — tetap tersimpan sebagai angka menit untuk rumus indikator.">${opsiFormat}</select>
-                        </div>
+                        <div class="col-md-12 fb-dep-formula" style="display: ${tipe === 'readonly' ? 'block' : 'none'};">${rkHtmlBaris(formula, formatHasil)}</div>
                     </div>
                 </div>
             `;
@@ -349,7 +347,11 @@
 
         function hapusBarisKolomBuilder(rowId) {
             const row = document.getElementById(rowId);
-            if (row.dataset.lama !== '1') { row.remove(); recalculateColumnIndices(); return; }
+            if (row.dataset.lama !== '1') {
+                const dipakai = rkSebelumHapus(row);   // nomor [indeks] di rumus lain ikut digeser
+                if (dipakai.length) { Swal.fire('Kolom masih dipakai', `Kolom ini dipakai rumus: ${dipakai.join(', ')}. Ubah rumus itu dulu.`, 'warning'); return; }
+                row.remove(); recalculateColumnIndices(); rkRenderSemua(document.getElementById('containerKolomRows')); return;
+            }
             // Kolom lama: sembunyikan saja supaya indeks kolom lain tidak bergeser
             const jadiSembunyi = row.dataset.sembunyi !== '1';
             row.dataset.sembunyi = jadiSembunyi ? '1' : '0';
@@ -407,6 +409,8 @@
         }
         function aturEventAkses() {
             const wadah = document.getElementById('containerKolomRows');
+            pasangPratinjau(wadah);
+            RKB.kolom = kolomDariDom; RKB.berubah = perbaruiRingkasanIndikator; rkPasang(wadah);   // pembangun rumus kolom READONLY
             wadah.addEventListener('click', e => {
                 const row = e.target.closest('.kolom-row'); if (!row) return;
                 const hapus = e.target.closest('[data-hapus-unit]');
@@ -458,9 +462,36 @@
             return [...document.querySelectorAll('#containerKolomRows .kolom-row')].map(r => ({
                 judul: r.querySelector('.fb-col-judul').value.trim(),
                 formula: r.querySelector('.fb-col-tipe').value === 'readonly' ? r.querySelector('.fb-col-formula').value.trim() : '',
-                akses: r.querySelector('.fb-col-akses').value
+                akses: r.querySelector('.fb-col-akses').value,
+                tipe: r.querySelector('.fb-col-tipe').value, opsi: r.querySelector('.fb-col-opsi').value,
+                format: r.querySelector('.fb-col-format').value, sembunyi: r.dataset.sembunyi === '1',
+                kunci: r.id, lebar: r.querySelector('.fb-col-lebar').value
             }));
         }
+        // =====================================================================
+        // PRATINJAU: formulir seperti yang dilihat petugas di Input Mutu (pratinjau_formulir.js)
+        // =====================================================================
+        function pasangPratinjau(wadah) {
+            pfPasang(document.getElementById('pratinjauFormulir'), {
+                sumber: () => {
+                    const id = document.getElementById('fb_id_form').value.trim();
+                    return { id, kolom: kolomDariDom(), unit: dataUnitDetail.map(u => ({ nama: u.nama_unit, pakai: !!id && String(u.daftar_form || '').split(',').map(s => s.trim()).includes(id) })) };
+                },
+                buka: kunci => { const r = document.getElementById(kunci); if (r) { r.scrollIntoView({ block: 'center' }); r.querySelector('.fb-col-judul').focus({ preventScroll: true }); } }
+            });
+            ['input', 'change', 'click'].forEach(j => document.getElementById('modalFormBuilder').addEventListener(j, e => { if (!e.target.closest('#pratinjauFormulir')) pfSegarkan(); }));
+            wadah.addEventListener('focusin', e => { const r = e.target.closest('.kolom-row'); if (r) pfSorot(r.id); });
+            let tampil = true; try { tampil = localStorage.getItem('pratinjauFormBuilder') !== '0'; } catch (e) { /* abaikan */ }
+            aturPratinjau(tampil, false);
+        }
+        function aturPratinjau(tampil, simpan) {
+            document.getElementById('pfTata').classList.toggle('pf-berdua', tampil);
+            const el = document.getElementById('pratinjauFormulir'); el.hidden = !tampil; el.style.display = tampil ? '' : 'none';
+            document.getElementById('btnPratinjau').innerHTML = `<i class="fas ${tampil ? 'fa-eye-slash' : 'fa-eye'} me-1"></i>${tampil ? 'Sembunyikan' : 'Lihat'} pratinjau`;
+            if (simpan) { try { localStorage.setItem('pratinjauFormBuilder', tampil ? '1' : '0'); } catch (e) { /* abaikan */ } }
+            if (simpan && tampil && window.innerWidth < 1200) el.scrollIntoView();
+        }
+
         function perbaruiRingkasanIndikator() {
             const wadah = document.getElementById('fbRingkasanIndikator');
             if (!wadah || typeof mutuPetaAksesIndikator !== 'function') return;
@@ -515,6 +546,7 @@
             
             row.querySelector('.fb-dep-opsi').style.display = (tipe === 'dropdown') ? 'block' : 'none';
             row.querySelectorAll('.fb-dep-formula').forEach(el => el.style.display = (tipe === 'readonly') ? 'block' : 'none');
+            rkTipeDipilih(row);
             perbaruiRingkasanIndikator();
         }
 
@@ -542,6 +574,8 @@
                 tambahBarisKolomBuilder({ judul: 'Tanggal', tipe: 'calendar', opsi: '', lebar: 130, formula: '', akses: 'ALL' });
             }
 
+            rkRenderSemua(document.getElementById('containerKolomRows'));
+            pfMulai();
             new bootstrap.Modal(document.getElementById('modalFormBuilder')).show();
         }
 
@@ -551,6 +585,12 @@
 
             if(!idForm || rows.length === 0) {
                 Swal.fire('Struktur Kosong', 'Mohon isi kode formulir dan susun minimal 1 kolom inputan.', 'warning');
+                return;
+            }
+
+            const belum = rkBelumLengkap(document.getElementById('containerKolomRows'));
+            if (belum.length) {
+                Swal.fire({ icon: 'warning', title: 'Rumus belum lengkap', html: belum.map(b => `<b>${esc(b.judul || '(tanpa nama)')}</b>: ${b.masalah.map(m => esc(m)).join('; ')}`).join('<br>') });
                 return;
             }
 

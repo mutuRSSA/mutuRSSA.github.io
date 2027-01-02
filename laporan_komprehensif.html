@@ -46,6 +46,7 @@
         <div id="wadahUtama" class="d-none">
             <ul class="nav nav-tabs" role="tablist">
                 <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabData" type="button">1. Kesiapan & Data</button></li>
+                <li class="nav-item d-none" id="navEfisiensi"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabEfisiensi" type="button">Efisiensi Biaya</button></li>
                 <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabNarasi" type="button">2. Pembahasan</button></li>
                 <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabUnit" type="button">3. Umpan Balik Unit</button></li>
                 <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabSetuju" type="button">4. Persetujuan & Unduh</button></li>
@@ -70,6 +71,8 @@
                     </div>
                     <div id="isiData"><div class="text-muted small">Laporan belum dikompilasi.</div></div>
                 </div>
+                <!-- TAB EFISIENSI (laporan tahunan) -->
+                <div class="tab-pane fade" id="tabEfisiensi"><div id="isiEfisiensi"></div></div>
                 <!-- TAB 2 -->
                 <div class="tab-pane fade" id="tabNarasi">
                     <div class="d-flex justify-content-between flex-wrap gap-2 mb-2 align-items-center">
@@ -146,9 +149,10 @@
     <script src="https://cdn.jsdelivr.net/npm/docx@9.6.1/dist/index.iife.js"></script>
     <script src="engine_mutu.js?v=20261009b"></script>
     <script src="pembanding_inm.js?v=20261229"></script>
-    <script src="laporan_data.js?v=20261229"></script>
+    <script src="analisis_efisiensi.js?v=20261229"></script>
+    <script src="laporan_data.js?v=20270102"></script>
     <script src="laporan_grafik.js?v=20261229"></script>
-    <script src="laporan_docx.js?v=20261229b"></script>
+    <script src="laporan_docx.js?v=20270102"></script>
     <script>
         const BAGIAN = [
             { k: 'eksekutif', judul: 'Ringkasan Eksekutif', poin: 'Sorotan utama (satu per baris)', rek: false },
@@ -220,41 +224,44 @@
                 tlIni = t.data || []; tlLama = l.data || [];
             }
             document.getElementById('wadahUtama').classList.remove('d-none');
-            gambarInfo(); gambarData(); gambarBagian(); gambarUnit(); gambarSetuju(); gambarPembanding();
+            gambarInfo(); gambarData(); gambarBagian(); gambarUnit(); gambarSetuju(); gambarPembanding(); efMuat();
         }
 
         // =============================================================
         // RS SETARA (grafik INM) — data publik Kemenkes
         // =============================================================
         async function gambarPembanding() {
-            const el = document.getElementById('statusPembanding'), tahun = lap.tahun, P = lapPeriode(lap.jenis, lap.nomor, tahun);
+            const el = document.getElementById('statusPembanding'), tahun = lap.tahun, kunci = `${lap.jenis}|${lap.nomor}|${tahun}`, P = lapPeriode(lap.jenis, lap.nomor, tahun), L = lapPeriodeSebelumnya(P);
             try {
                 const rs = await piDaftarRs();
-                const { data, error } = await supabaseClient.from('inm_pembanding').select('id_rs, bulan, diambil_pada').eq('tahun', tahun).eq('kode', 'kebersihan_tangan');
+                const { data, error } = await supabaseClient.from('inm_pembanding').select('id_rs, tahun, bulan, diambil_pada').in('tahun', [...new Set([P.tahun, L.tahun])]).eq('kode', 'kebersihan_tangan');
                 if (error) throw new Error(error.message);
-                if (lap.tahun !== tahun) return;
+                if (kunci !== `${lap.jenis}|${lap.nomor}|${lap.tahun}`) return;
+                const dalam = (d, q) => d.tahun === q.tahun && q.bulan.includes(d.bulan);
+                const pakaiLama = !data.some(d => dalam(d, P)) && data.some(d => dalam(d, L));
                 el.innerHTML = rs.map(r => {
-                    const x = data.filter(d => d.id_rs === r.id), ada = P.bulan.filter(b => x.some(d => d.bulan === b));
+                    const x = data.filter(d => d.id_rs === r.id), ada = P.bulan.filter(b => x.some(d => d.tahun === P.tahun && d.bulan === b));
                     const lengkap = ada.length === P.bulan.length;
                     return `<div><i class="fas ${lengkap ? 'fa-check-circle text-success' : 'fa-exclamation-triangle text-warning'} me-1"></i><b>${esc(r.nama_tampil)}</b>: ${ada.length ? ada.map(b => LAP_BULAN[b - 1].slice(0, 3)).join(', ') : 'belum ada data periode ini'}${x.length ? ` · diambil ${tgl(x.map(d => d.diambil_pada).sort().pop())}` : ''}</div>`;
-                }).join('') || 'Belum ada RS pembanding.';
+                }).join('') + (pakaiLama ? `<div class="mt-1"><i class="fas fa-info-circle me-1"></i>Data ${esc(P.label)} belum terbit. Laporan akan memakai perbandingan <b>${esc(L.label)}</b>.</div>` : '') || 'Belum ada RS pembanding.';
             } catch (e) { el.innerHTML = `<span class="text-danger">Data pembanding tidak dapat dibaca (${esc(e.message)}). Jalankan migrasi 20261229090000_pembanding_inm.sql.</span>`; }
         }
         const pesanKompilasi = () => bisaUbah() ? 'Klik <b>Kompilasi data</b> agar masuk ke grafik laporan.' : 'Laporan ini terkunci, jadi grafiknya tidak berubah.';
         window.ambilPembanding = async function() {
-            const btn = document.getElementById('btnPembanding'), tahun = lap.tahun; btn.disabled = true;
-            const el = document.getElementById('statusPembanding'), ok = [], gagal = [];
+            const btn = document.getElementById('btnPembanding'), P = lapPeriode(lap.jenis, lap.nomor, lap.tahun); btn.disabled = true;
+            const daftarTahun = [...new Set([P.tahun, lapPeriodeSebelumnya(P).tahun])];     // triwulan I juga butuh tahun lalu
+            const el = document.getElementById('statusPembanding'), ok = [], gagal = [], kosong = [];
             try {
                 const rs = await piDaftarRs();
-                for (const r of rs) {
+                for (const tahun of daftarTahun) for (const r of rs) {
                     el.textContent = `Mengambil ${r.nama_tampil} tahun ${tahun}...`;
-                    try { const n = await piAmbilOtomatis(r, tahun); n ? ok.push(`${r.nama_tampil}: ${n} bulan`) : gagal.push(`${r.nama_tampil}: tidak ada data tahun ${tahun}`); }
-                    catch (e) { gagal.push(`${r.nama_tampil}: ${e.message}`); }
+                    try { const n = await piAmbilOtomatis(r, tahun); n ? ok.push(`${r.nama_tampil} ${tahun}: ${n} bulan`) : kosong.push(`${r.nama_tampil}: tidak ada data tahun ${tahun}`); }
+                    catch (e) { gagal.push(`${r.nama_tampil} ${tahun}: ${e.message}`); }
                     await tunda(1500);   // jeda agar tidak membebani situs
                 }
             } catch (e) { gagal.push(e.message); }
             btn.disabled = false; await gambarPembanding();
-            Swal.fire(gagal.length ? 'Belum semua terambil' : 'Data terambil', [...ok, ...gagal].map(esc).join('<br>') + (ok.length ? `<br><br>${pesanKompilasi()}` : '') + (gagal.length ? '<br><br>Bila terus gagal, gunakan <b>Tempel manual</b>.' : ''), gagal.length ? 'warning' : 'success');
+            Swal.fire(gagal.length ? 'Belum semua terambil' : ok.length ? 'Data terambil' : 'Belum ada data', [...ok, ...kosong, ...gagal].map(esc).join('<br>') + (ok.length ? `<br><br>${pesanKompilasi()}` : '') + (gagal.length ? '<br><br>Bila terus gagal, gunakan <b>Tempel manual</b>.' : ''), gagal.length ? 'warning' : ok.length ? 'success' : 'info');
         };
         window.tempelPembanding = async function() {
             let rs; try { rs = await piDaftarRs(); } catch (e) { Swal.fire('Gagal', esc(e.message), 'error'); return; }
@@ -640,14 +647,14 @@
         };
 
         const KOMPONEN_TANGGAPAN = [['mutu', 'Capaian indikator mutu & PDSA'], ['keselamatan', 'Keselamatan pasien (IKP, KPC)'], ['budaya', 'Budaya keselamatan'],
-                                    ['risiko', 'Manajemen risiko & FMEA'], ['integrasi', 'Analisis terintegrasi & tindak lanjut'], ['umum', 'Tanggapan umum']];
+                                    ['risiko', 'Manajemen risiko & FMEA'], ['efisiensi', 'Analisis efisiensi biaya & sumber daya'], ['integrasi', 'Analisis terintegrasi & tindak lanjut'], ['umum', 'Tanggapan umum']];
         function formTanggapan(ro) {
             const t = lap.tanggapan_direktur || {};
             const rek = ((narasi.integrasi || {}).rekomendasi || []).filter(r => r.uraian);
             const cari = u => (t.rekomendasi || []).find(x => x.uraian === u) || {};
             const dis = ro ? 'disabled' : '';
             return `<div class="border rounded p-2 mb-2 bg-light"><div class="fw-bold small mb-1">Lembar Tanggapan Direktur (salin dari lembar yang ditandatangani)</div>
-                ${KOMPONEN_TANGGAPAN.map(([k, nama]) => `<label class="small text-muted mb-0">${nama}</label><textarea class="form-control form-control-sm mb-1 tgp" data-k="${k}" rows="2" ${dis}>${esc(t[k] || '')}</textarea>`).join('')}
+                ${KOMPONEN_TANGGAPAN.filter(([k]) => k !== 'efisiensi' || (snap && snap.efisiensi)).map(([k, nama]) => `<label class="small text-muted mb-0">${nama}</label><textarea class="form-control form-control-sm mb-1 tgp" data-k="${k}" rows="2" ${dis}>${esc(t[k] || '')}</textarea>`).join('')}
                 ${rek.length ? `<div class="small fw-bold mt-2">Keputusan atas rekomendasi strategis</div>` + rek.map((r, i) => { const c = cari(r.uraian); return `<div class="small mt-1">${i + 1}. ${esc(r.uraian)}</div>
                     <div class="d-flex gap-1"><select class="form-select form-select-sm tgp-kep" data-u="${esc(r.uraian)}" style="max-width:130px" ${dis}>${[['', '—'], ['setuju', 'Setuju'], ['revisi', 'Revisi'], ['tidak', 'Tidak']].map(([v, l]) => `<option value="${v}" ${c.keputusan === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
                     <input class="form-control form-control-sm tgp-cat" placeholder="Catatan Direktur" value="${esc(c.catatan || '')}" ${dis}></div>`; }).join('') : ''}

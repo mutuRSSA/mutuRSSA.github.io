@@ -1,3 +1,4 @@
+-- BERKAS UJI (dijalankan lewat `npm test`, BUKAN di SQL Editor Supabase).
 -- Pembanding INM: dua RS bawaan, nilai per RS x bulan x indikator, hanya Komite.
 select pg_temp.sebagai('komite');
 select pg_temp.cek((select count(*) from public.rs_pembanding where nama_sumber in ('RS Umum Rachma Husada', 'RS Umum Daerah Nyi Ageng Serang')) = 2, 'Dua RS setara bawaan ada');

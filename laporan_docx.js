@@ -4,6 +4,7 @@
 // Butuh: docx (window.docx, v9), laporan_grafik.js, laporan_data.js.
 // =====================================================================
 
+const LAP_ROMAWI_BAB = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 const LD_LEBAR = 9072;          // lebar isi A4 (DXA) dengan margin 2,5 cm
 const LD_PX_CM = 37.8;          // piksel per cm untuk gambar
 const LD_WARNA_HEADER = 'D9E2F3';
@@ -55,19 +56,19 @@ function ldTabel(kolom, baris, o = {}) {
     const lebar = kolom.map(k => Math.floor(LEBAR * (k.lebar || 1) / total));
     lebar[lebar.length - 1] += LEBAR - lebar.reduce((a, b) => a + b, 0);
     const ukuran = o.ukuran || 18;
-    const sel = (isi, j, kepala, zebra) => {
+    const sel = (isi, j, kepala, zebra, sambung) => {
         const c = (isi !== null && typeof isi === 'object' && !Array.isArray(isi)) ? isi : { teks: isi };
         const rata = kepala ? AlignmentType.CENTER : kolom[j].rata === 'tengah' ? AlignmentType.CENTER : kolom[j].rata === 'kanan' ? AlignmentType.RIGHT : AlignmentType.LEFT;
-        const paragrafs = String(c.teks ?? '').split('\n').map(t => new Paragraph({ alignment: rata, spacing: { after: 0, line: 260 },
+        const paragrafs = String(c.teks ?? '').split('\n').map(t => new Paragraph({ alignment: rata, keepNext: !!sambung, spacing: { after: 0, line: 260 },
             children: [ldTeks(t, { tebal: kepala || c.tebal, ukuran, warna: c.warna })] }));
         return new TableCell({ width: { size: lebar[j], type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
             margins: { top: 50, bottom: 50, left: 80, right: 80 }, columnSpan: c.gabung,
             shading: kepala ? { fill: LD_WARNA_HEADER, type: ShadingType.CLEAR, color: 'auto' } : c.isi ? { fill: c.isi, type: ShadingType.CLEAR, color: 'auto' } : zebra ? { fill: LD_WARNA_ZEBRA, type: ShadingType.CLEAR, color: 'auto' } : undefined,
             children: paragrafs });
     };
-    const rows = [new TableRow({ tableHeader: true, cantSplit: true, children: kolom.map((k, j) => sel(k.judul, j, true)) })];
-    (baris.length ? baris : [[{ teks: o.kosong || 'Tidak ada data.', gabung: kolom.length }]]).forEach((b, i) => {
-        rows.push(new TableRow({ cantSplit: true, children: b.map((x, j) => sel(x, j, false, i % 2 === 1)) }));
+    const rows = [new TableRow({ tableHeader: true, cantSplit: true, children: kolom.map((k, j) => sel(k.judul, j, true, false, o.utuh)) })];     // o.utuh: tabel pendek tidak terbelah halaman
+    (baris.length ? baris : [[{ teks: o.kosong || 'Tidak ada data.', gabung: kolom.length }]]).forEach((b, i, semua) => {
+        rows.push(new TableRow({ cantSplit: true, children: b.map((x, j) => sel(x, j, false, i % 2 === 1, o.utuh && i < semua.length - 1)) }));
     });
     return [new Table({ width: { size: LEBAR, type: WidthType.DXA }, columnWidths: lebar, rows }), ldP('', { setelah: 120 })];
 }
@@ -175,14 +176,15 @@ function ldSeksi(anak, o = {}) {
 // Grafik untuk laporan
 // ---------------------------------------------------------------------
 // Grafik INM bersama RS setara; null bila indikator tidak punya data pembanding pada periode ini
-function ldGrafikBanding(i, snap, nb, namaRs) {
+function ldGrafikBanding(i, snap, namaRs) {
     const pb = snap.pembandingInm, kode = pb && pb.kodeInd[i.id];
     const data = kode && pb.nilai[kode];
     if (!data) return null;
-    const bulan = snap.periode.bulan;
-    const seri = [{ nama: namaRs, data: bulan.map(b => i.bulan[b] ? i.bulan[b].c : null), warna: LG_SERI[0] }]
+    const q = pb.periode || snap.periode, bulan = q.bulan, milik = (pb.periodeLama ? i.bulanLama : i.bulan) || {};
+    const nb = q.namaBulan.map(b => bulan.length > 6 ? b.slice(0, 3) : b);
+    const seri = [{ nama: namaRs, data: bulan.map(b => milik[b] ? milik[b].c : null), warna: LG_SERI[0] }]
         .concat(pb.rs.map((r, k) => ({ nama: r.nama, data: bulan.map(b => { const v = (data[r.id] || {})[b]; return v === undefined ? null : v; }), warna: LG_SERI[1 + k % (LG_SERI.length - 1)] })));
-    const target = bulan.map(b => i.bulan[b] ? i.bulan[b].t : i.target);
+    const target = bulan.map(b => milik[b] ? milik[b].t : i.target);
     if (bulan.length <= 6) return lgBanding({ label: nb, seri, target, namaTarget: `Target ${ldTarget(i)}` });
     return lgGaris({ label: nb, satuan: '%', lebar: 640, tinggi: 260, utamaDiAtas: true, seri: seri.concat([{ nama: 'Target', data: target, warna: LG_NETRAL, putus: true }]) });
 }
@@ -192,10 +194,11 @@ function ldGrafikLaporan(snap, inst = {}) {
     const kat = ['INM', 'IMP-RS', 'IMP-Unit', 'Lainnya'].filter(k => m[k] && m[k].total);
     g.mutuRingkas = lgBatang({ bulat: true, label: kat,
         seri: [{ nama: 'Tercapai', data: kat.map(k => m[k].tercapai), warna: LG_STATUS.baik }, { nama: 'Tidak tercapai', data: kat.map(k => m[k].tidak), warna: LG_STATUS.kritis }] });
-    g.indikator = {}; g.banding = {};
+    g.indikator = {}; g.banding = {}; g.bandingLama = {};
     snap.mutu.indikator.filter(i => !i.tidakLapor && (i.jenis !== 'IMP-Unit' || i.tercapai === false)).forEach((i, k) => {
-        const bd = i.jenis === 'INM' ? ldGrafikBanding(i, snap, nb, inst.nama_singkat || inst.nama_rs || 'RS kita') : null;
-        if (bd) { g.indikator[`${i.id}|${i.unit}`] = bd; g.banding[`${i.id}|${i.unit}`] = true; return; }
+        const bd = i.jenis === 'INM' ? ldGrafikBanding(i, snap, inst.nama_singkat || inst.nama_rs || 'RS kita') : null;
+        if (bd && snap.pembandingInm.periodeLama) g.bandingLama[`${i.id}|${i.unit}`] = bd;     // tampil di bawah grafik periode ini
+        else if (bd) { g.indikator[`${i.id}|${i.unit}`] = bd; g.banding[`${i.id}|${i.unit}`] = true; return; }
         g.indikator[`${i.id}|${i.unit}`] = lgGaris({ label: nb, satuan: i.satuan, tinggi: 220,
             seri: [{ nama: 'Capaian', data: snap.periode.bulan.map(b => i.bulan[b] ? i.bulan[b].c : null), warna: LG_SERI[0] },
                    { nama: 'Target', data: snap.periode.bulan.map(b => i.bulan[b] ? i.bulan[b].t : i.target), warna: LG_NETRAL, putus: true }] });
@@ -285,7 +288,7 @@ function ldTabelIndikator(items, snap, denganUnit) {
 function ldMetodeBanding(pb) {
     if (!pb) return '';
     const tgl = pb.diambil ? ` (diambil ${new Date(pb.diambil).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })})` : '';
-    return ` Grafik Indikator Nasional Mutu juga menampilkan capaian bulanan rumah sakit setara, yaitu ${pb.rs.map(r => r.nama).join(' dan ')}, dari publikasi Indikator Nasional Mutu Kementerian Kesehatan RI, keslan.kemkes.go.id/inm${tgl}. Perbandingan dilakukan langsung antarpersentase bulanan. Nilai rumah sakit pembanding yang kosong ditulis "–"; nilai 0 pada sumber juga diperlakukan sebagai tidak ada data, kecuali pada Penundaan Operasi Elektif.`;
+    return ` Grafik Indikator Nasional Mutu juga menampilkan capaian bulanan rumah sakit setara, yaitu ${pb.rs.map(r => r.nama).join(' dan ')}, dari publikasi Indikator Nasional Mutu Kementerian Kesehatan RI, keslan.kemkes.go.id/inm${tgl}. Perbandingan dilakukan langsung antarpersentase bulanan. Nilai rumah sakit pembanding yang kosong ditulis "–"; nilai 0 pada sumber juga diperlakukan sebagai tidak ada data, kecuali pada Penundaan Operasi Elektif.${pb.periodeLama ? ` Data rumah sakit setara untuk periode laporan ini belum tersedia saat laporan disusun, sehingga perbandingan memakai data ${pb.periode.label} untuk semua rumah sakit.` : ''}`;
 }
 function ldBlokIndikator(items, snap, grafik) {
     const out = [];
@@ -299,6 +302,8 @@ function ldBlokIndikator(items, snap, grafik) {
         else if (i.tercapai === false) kal.push('Belum ada PDSA untuk indikator ini.');
         out.push(ldJudul(`${k + 1}. ${i.judul}${i.jenis === 'IMP-Unit' ? ' — ' + i.unit : ''}`, 3));
         if (gr) out.push(...(grafik.banding[`${i.id}|${i.unit}`] ? ldGambar(gr, 15, 'Perbandingan dengan RS setara. Sumber data RS pembanding: Kementerian Kesehatan RI (keslan.kemkes.go.id/inm).' + (snap.periode.bulan.length <= 6 ? ' Tanda "–" berarti tidak ada data.' : '')) : ldGambar(gr, 13)));
+        const gl = grafik.bandingLama && grafik.bandingLama[`${i.id}|${i.unit}`];
+        if (gl) out.push(...ldGambar(gl, 15, `Perbandingan dengan RS setara pada ${snap.pembandingInm.periode.label} (data ${snap.periode.pendek} belum tersedia). Sumber data RS pembanding: Kementerian Kesehatan RI (keslan.kemkes.go.id/inm).${snap.pembandingInm.periode.bulan.length <= 6 ? ' Tanda "–" berarti tidak ada data.' : ''}`));
         out.push(ldP(kal.join(' ')));
     });
     return out;
@@ -384,7 +389,7 @@ Kami menyampaikan terima kasih kepada seluruh unit kerja, penanggung jawab data,
     const bab1 = [ldJudul('BAB I\nPENDAHULUAN', 1), ldJudul('A. Latar Belakang', 2),
         ...ldParagraf(`Peningkatan mutu dan keselamatan pasien merupakan proses berkelanjutan yang wajib dipantau, dianalisis, dan dilaporkan secara berkala kepada pimpinan rumah sakit. ${nm} menyelenggarakan program Peningkatan Mutu dan Keselamatan Pasien (PMKP) yang dikoordinasikan oleh Komite Mutu dan Keselamatan Pasien, mencakup pengukuran indikator mutu, pelaporan dan analisis insiden, pengukuran budaya keselamatan, serta manajemen risiko.`),
         ldJudul('B. Tujuan', 2), ...ldDaftar([`Menyajikan capaian indikator mutu dan tindak lanjutnya pada ${P.label}.`, 'Menyajikan gambaran insiden keselamatan pasien, penanganannya, dan budaya keselamatan.',
-            'Menyajikan profil dan pengendalian risiko rumah sakit, termasuk hasil FMEA.', 'Menganalisis keterkaitan antarkomponen dan menyampaikan rekomendasi kepada Direktur.'], 'nomor'),
+            'Menyajikan profil dan pengendalian risiko rumah sakit, termasuk hasil FMEA.', ...(snap.efisiensi ? ['Menganalisis efisiensi biaya dan sumber daya dari satu proyek prioritas perbaikan.'] : []), 'Menganalisis keterkaitan antarkomponen dan menyampaikan rekomendasi kepada Direktur.'], 'nomor'),
         ldJudul('C. Ruang Lingkup dan Metode', 2),
         ...ldParagraf(`Periode laporan ${P.label} (${P.awal} s.d. ${P.akhir}). Data diambil dari Sistem Informasi PMKP pada ${new Date(snap.disusun).toLocaleString('id-ID')}: capaian indikator dihitung oleh mesin rumus database dari data harian unit (atau arsip tutup tahun), laporan insiden (IKP dan KPC) beserta hasil investigasi, hasil survei budaya keselamatan, register risiko, profil risiko rumah sakit, dan proyek FMEA. Capaian periode dihitung dari total numerator dibagi total denominator seluruh bulan dalam periode (untuk indeks kepuasan dipakai rerata). Sebagai pembanding digunakan ${snap.pembanding.sebelumnya.label} dan ${snap.pembanding.tahunLalu.label}.${ldMetodeBanding(snap.pembandingInm)}
 
@@ -488,7 +493,9 @@ Pembahasan per komponen dan pembahasan terintegrasi disusun dengan bantuan anali
     // ---- BAB V INTEGRASI ----
     const nInt = ldNarasi(narasi, 'integrasi');
     const prio = lapUnitPrioritas(snap, 10);
-    const bab5 = [ldJudul('BAB V\nANALISIS TERINTEGRASI', 1), ldJudul('A. Keterkaitan Antarkomponen', 2),
+    const ef = snap.efisiensi, babEf = ef ? efBab(ef, 'V') : [];
+    const rom = n => LAP_ROMAWI_BAB[n - 1 + (ef ? 1 : 0)];     // bab setelah bab efisiensi bergeser satu
+    const bab5 = [ldJudul(`BAB ${rom(5)}\nANALISIS TERINTEGRASI`, 1), ldJudul('A. Keterkaitan Antarkomponen', 2),
         ldP('Tabel berikut memetakan topik keselamatan yang muncul di lebih dari satu komponen (indikator mutu, insiden, risiko, FMEA) berdasarkan kata kunci pada nama indikator, tipe insiden, uraian risiko, dan proses FMEA.'),
         ...ldTabel([{ judul: 'Tema', lebar: 1.8 }, { judul: 'Indikator tidak tercapai', lebar: 3 }, { judul: 'Insiden (berat)', lebar: 1.1, rata: 'tengah' }, { judul: 'Risiko (tinggi/ekstrem)', lebar: 1.3, rata: 'tengah' }, { judul: 'FMEA', lebar: 1.8 }],
             snap.tema.filter(t => t.komponen >= 2).slice(0, 10).map(t => [t.tema, t.indikatorTidakTercapai.join('\n') || '-', `${t.insiden} (${t.insidenBerat})`, `${t.risiko} (${t.risikoTinggi})`, t.fmea.join('\n') || '-']),
@@ -500,15 +507,15 @@ Pembahasan per komponen dan pembahasan terintegrasi disusun dengan bantuan anali
 
     // ---- BAB VI TINDAK LANJUT ----
     const tl = snap.tindakLanjut;
-    const bab6 = [ldJudul('BAB VI\nTINDAK LANJUT LAPORAN SEBELUMNYA', 1),
+    const bab6 = [ldJudul(`BAB ${rom(6)}\nTINDAK LANJUT LAPORAN SEBELUMNYA`, 1),
         ...(tl.disposisiTerakhir ? [ldP(`Disposisi Direktur atas ${tl.disposisiTerakhir.dari} (${tl.disposisiTerakhir.tanggal || '-'}):`, { tebal: true, setelah: 60 }), ...ldParagraf(tl.disposisiTerakhir.isi, { miring: true })] : []),
         ldP(`Dari ${tl.daftar.length} butir tindak lanjut yang dipantau, ${tl.selesai} selesai, ${tl.terbuka} masih berjalan, dan ${tl.terlambat} melewati tenggat.`),
         ...ldTabel([{ judul: 'No', lebar: 0.45, rata: 'tengah' }, { judul: 'Butir tindak lanjut', lebar: 3.4 }, { judul: 'Sumber', lebar: 1.1 }, { judul: 'PIC / Unit', lebar: 1.6 }, { judul: 'Tenggat', lebar: 1.1, rata: 'tengah' }, { judul: 'Status', lebar: 1.1, rata: 'tengah' }],
             tl.daftar.map((d, k) => [String(k + 1), d.uraian + (d.progres ? `\nProgres: ${d.progres}` : ''), d.sumber === 'disposisi' ? 'Disposisi Direktur' : 'Rekomendasi', [d.pic, d.unit].filter(Boolean).join(' / ') || '-', d.tenggat || '-',
                 { teks: d.status + (d.terlambat ? ' (terlambat)' : ''), warna: d.status === 'selesai' ? '0B7A0B' : d.terlambat ? 'B42318' : undefined }]), { kosong: 'Belum ada tindak lanjut dari laporan sebelumnya.' })];
 
-    // ---- BAB VII PENUTUP ----
-    const bab7 = [ldJudul('BAB VII\nPENUTUP', 1),
+    // ---- PENUTUP ----
+    const bab7 = [ldJudul(`BAB ${rom(7)}\nPENUTUP`, 1),
         ...ldParagraf(`Demikian Laporan Peningkatan Mutu dan Keselamatan Pasien Terintegrasi ${P.label} ini disusun sebagai bahan evaluasi dan pengambilan keputusan. Komite Mutu dan Keselamatan Pasien akan memantau pelaksanaan rekomendasi dan disposisi Direktur, dan melaporkan perkembangannya pada laporan periode berikutnya.`),
         ...ldTandaTangan(inst, [{ atas: 'Mengetahui,', jabatan: `Direktur ${nm}`, nama: inst.direktur_nama, nip: inst.direktur_nip },
                                 { jabatan: 'Ketua Komite Mutu dan Keselamatan Pasien', nama: inst.ketua_komite_nama, nip: inst.ketua_komite_nip }], meta.tanggal),
@@ -519,7 +526,7 @@ Pembahasan per komponen dan pembahasan terintegrasi disusun dengan bantuan anali
         ...ldLembarTanggapan(snap, narasi, inst, meta)];
 
     const kepala = `Laporan PMKP Terintegrasi ${P.label}`;
-    const seksi = [ldSeksi(sampul, { sampul: true, kepala }), ldSeksi([...pengantar, ...ringkasan, ...bab1, ...bab2, ...bab3, ...bab4, ...bab5, ...bab6], { kepala })];
+    const seksi = [ldSeksi(sampul, { sampul: true, kepala }), ldSeksi([...pengantar, ...ringkasan, ...bab1, ...bab2, ...bab3, ...bab4, ...babEf, ...bab5, ...bab6], { kepala })];
     // Lampiran capaian bulanan (laporan > 6 bulan): lanskap
     if (P.bulan.length > 6) {
         const kol = [{ judul: 'Indikator', lebar: 3.2 }, { judul: 'Unit', lebar: 1.3 }, { judul: 'Target', lebar: 0.9, rata: 'tengah' }, ...P.namaBulan.map(b => ({ judul: b.slice(0, 3), lebar: 0.62, rata: 'tengah' })), { judul: 'Tahun', lebar: 0.8, rata: 'tengah' }];
@@ -537,12 +544,13 @@ Pembahasan per komponen dan pembahasan terintegrasi disusun dengan bantuan anali
 // LEMBAR TANGGAPAN DIREKTUR (halaman terakhir laporan Direksi).
 // Kosong untuk diisi tangan; bila tanggapan sudah dicatat di sistem, isinya ditampilkan.
 // ---------------------------------------------------------------------
-const LD_KOMPONEN_TANGGAPAN = [
+const ldKomponenTanggapan = adaEf => [
     ['mutu', 'Capaian indikator mutu dan PDSA (Bab II)'],
     ['keselamatan', 'Keselamatan pasien: IKP, KPC, dan penanganannya (Bab III A–E)'],
     ['budaya', 'Budaya keselamatan pasien (Bab III F–G)'],
     ['risiko', 'Manajemen risiko dan FMEA (Bab IV)'],
-    ['integrasi', 'Analisis terintegrasi (Bab V) dan tindak lanjut (Bab VI)'],
+    ...(adaEf ? [['efisiensi', 'Analisis efisiensi biaya dan sumber daya (Bab V)']] : []),
+    ['integrasi', adaEf ? 'Analisis terintegrasi (Bab VI) dan tindak lanjut (Bab VII)' : 'Analisis terintegrasi (Bab V) dan tindak lanjut (Bab VI)'],
     ['umum', 'Tanggapan umum / arahan lain']];
 function ldLembarTanggapan(snap, narasi, inst, meta = {}) {
     const t = meta.tanggapan || {};
@@ -555,7 +563,7 @@ function ldLembarTanggapan(snap, narasi, inst, meta = {}) {
         ...ldParagraf(`Diisi oleh Direktur atas Laporan PMKP Terintegrasi ${snap.periode.label}, lalu dikembalikan kepada Komite Mutu dan Keselamatan Pasien untuk dicatat dan dipantau tindak lanjutnya pada laporan periode berikutnya.`),
         ldJudul('A. Tanggapan per Komponen Laporan', 2),
         ...ldTabel([{ judul: 'No', lebar: 0.45, rata: 'tengah' }, { judul: 'Komponen laporan', lebar: 2.6 }, { judul: 'Tanggapan / arahan Direktur', lebar: 5 }],
-            LD_KOMPONEN_TANGGAPAN.map(([k, nama], i) => [String(i + 1), nama, (t[k] || '').trim() ? t[k] : kosong])),
+            ldKomponenTanggapan(!!snap.efisiensi).map(([k, nama], i) => [String(i + 1), nama, (t[k] || '').trim() ? t[k] : kosong])),
         ldJudul('B. Keputusan atas Rekomendasi Strategis', 2),
         ...ldTabel([{ judul: 'No', lebar: 0.45, rata: 'tengah' }, { judul: 'Rekomendasi Komite Mutu', lebar: 3.3 }, { judul: 'Keputusan', lebar: 2.7, rata: 'tengah' }, { judul: 'Catatan Direktur', lebar: 2.1 }],
             rek.map((r, i) => { const c = cari(r.uraian); return [String(i + 1), r.uraian, kep[c.keputusan] || '☐ Setuju   ☐ Revisi   ☐ Tidak', c.catatan || '\n']; }),
